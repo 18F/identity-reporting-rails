@@ -1,5 +1,30 @@
 # Jobs
 
+## Planned warehouse pauses
+
+Warehouse-dependent jobs inherit from `WarehouseJob`. On sandbox hosts they
+call `/usr/local/bin/warehouse-availability`, installed by identity-devops,
+before execution. The shared probe reads the cluster's `WarehousePauseSchedule`
+and `WarehousePauseTimezone` tags. Only `nightlypause` opts into skipping
+`pausing`, `paused`, and `resuming` states. Heartbeat and QuickSight identity
+sync remain independent of the warehouse. Production-account environments
+(`prod`, `staging`, `dm`) retain their existing behavior.
+
+Expected skips log `outcome: skipped` and `reason: warehouse_unavailable` without
+claiming that the underlying work succeeded. They do not reschedule themselves;
+the next normal cron run processes remaining work. Freshness checks also defer
+during the weekday 08:00-08:30 local recovery window. Relevant connection errors
+recheck availability before existing error logging; SQL and permission errors
+remain failures. The infrastructure monitor independently alerts on failed resume
+or missing monitor data.
+
+Deploy identity-devops IAM, cluster tags, monitor/alarms, and the Chef-installed
+probe before this app. A missing or failing probe is an actionable error, not a
+silent opt-out. Direct Redshift user/masking sync and password-rotation services
+also check availability and raise `WarehouseAvailability::Deferred` to their
+operator when unavailable. Deployment migrations are guarded by the host launcher
+and must be rerun after resume; no migration success is recorded when skipped.
+
 ## Logs extraction
 
 `ExtractorRowCheckerEnqueueJob` starts at the configured

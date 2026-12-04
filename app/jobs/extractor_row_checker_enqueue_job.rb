@@ -1,5 +1,5 @@
 require 'schema_table_service'
-class ExtractorRowCheckerEnqueueJob < ApplicationJob
+class ExtractorRowCheckerEnqueueJob < WarehouseJob
   queue_as :admin
 
   def perform

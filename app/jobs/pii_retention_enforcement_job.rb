@@ -1,4 +1,4 @@
-class PiiRetentionEnforcementJob < ApplicationJob
+class PiiRetentionEnforcementJob < WarehouseJob
   queue_as :default
 
   CONFIG_PATH = Rails.root.join('config', 'pii_retention.yml').freeze
@@ -63,6 +63,7 @@ class PiiRetentionEnforcementJob < ApplicationJob
     final_tables.each do |table_name|
       process_table(schema_name, table_name, timestamp_columns)
     rescue StandardError => e
+      WarehouseAvailability.check_after_error!(e)
       # Catch errors in case process_table is stubbed or raises before its rescue block
       error_message = "#{schema_name}.#{table_name}: #{e.message}"
       @errors ||= []
@@ -101,6 +102,7 @@ class PiiRetentionEnforcementJob < ApplicationJob
       ),
     )
   rescue StandardError => e
+    WarehouseAvailability.check_after_error!(e)
     error_message = "#{schema_name}.#{table_name}: #{e.message}"
     @errors ||= []
     @errors << error_message

@@ -2,7 +2,7 @@
 
 # Keeps fraudops.frd_email_addresses_zetl in sync with public.email_addresses in the
 # zero-ETL database.
-class FraudOpsEmailAddressesZeroEtlJob < ApplicationJob
+class FraudOpsEmailAddressesZeroEtlJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :admin
@@ -22,6 +22,7 @@ class FraudOpsEmailAddressesZeroEtlJob < ApplicationJob
 
     log_message(:info, 'Job completed.', true, result)
   rescue => e
+    WarehouseAvailability.check_after_error!(e)
     log_message(:error, 'Job failed.', false, { error: e.message })
     raise
   end

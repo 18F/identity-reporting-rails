@@ -23,6 +23,7 @@ class RedshiftSync
 
   # Redshift users, groups, and roles are cluster-global,schema/table grants are database-scoped
   def sync
+    WarehouseAvailability.check!
     self.class.new(database: DATABASES.first, errors: errors).sync_cluster
 
     DATABASES.each do |name|
@@ -228,6 +229,7 @@ class RedshiftSync
   def execute_query(sql)
     connection.execute(sql)
   rescue ActiveRecord::StatementInvalid => e
+    WarehouseAvailability.check_after_error!(e)
     Rails.logger.error(
       {
         name: 'RedshiftSync',
@@ -377,6 +379,7 @@ class RedshiftSync
     Rails.logger.info("Applying masking policies for new user(s): #{new_users.join(', ')}")
     RedshiftMaskingSync.new.sync(user_filter: new_users)
   rescue StandardError => e
+    WarehouseAvailability.check_after_error!(e)
     Rails.logger.warn("Failed to apply masking policies for new users: #{e.message}")
   end
 

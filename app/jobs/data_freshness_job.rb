@@ -4,7 +4,7 @@
 # Logs whether the data is 'within_range' or 'out_of_range' based on how many hours have
 # passed since the latest entry. If no logs are found, logs an error message.
 
-class DataFreshnessJob < ApplicationJob
+class DataFreshnessJob < WarehouseJob
   queue_as :default
 
   def perform

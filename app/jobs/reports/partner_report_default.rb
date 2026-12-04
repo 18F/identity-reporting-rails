@@ -86,6 +86,7 @@ module Reports
 
       true
     rescue StandardError => e
+      WarehouseAvailability.check_after_error!(e)
       log_message(
         :error,
         'Failed to generate partner default reports',
@@ -169,6 +170,7 @@ module Reports
           )
           uploaded_count += 1
         rescue StandardError => e
+          WarehouseAvailability.check_after_error!(e)
           skipped_uploads << "#{issuer} / #{service_provider_id}: upload failed - #{e.message}"
         end
       end

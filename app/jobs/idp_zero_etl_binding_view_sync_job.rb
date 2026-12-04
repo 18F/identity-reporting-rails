@@ -2,7 +2,7 @@
 
 require 'idp_zero_etl_binding_view_sync'
 
-class IdpZeroEtlBindingViewSyncJob < ApplicationJob
+class IdpZeroEtlBindingViewSyncJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :admin # Requires privileges to CREATE SCHEMA / CREATE VIEW
@@ -33,6 +33,7 @@ class IdpZeroEtlBindingViewSyncJob < ApplicationJob
       }.to_json,
     )
   rescue StandardError => e
+    WarehouseAvailability.check_after_error!(e)
     logger.error(
       {
         name: 'IdpZeroEtlBindingViewSyncJob',

@@ -1,4 +1,4 @@
-class LogsColumnExtractorJob < ApplicationJob
+class LogsColumnExtractorJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :default
@@ -116,6 +116,7 @@ class LogsColumnExtractorJob < ApplicationJob
           end
         end
       rescue => e
+        WarehouseAvailability.check_after_error!(e)
         Rails.logger.info(
           {
             job: self.class.name,

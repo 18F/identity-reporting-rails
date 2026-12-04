@@ -1,6 +1,6 @@
 require 'schema_table_service'
 
-class DuplicateRowCheckerJob < ApplicationJob
+class DuplicateRowCheckerJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
   queue_as :admin
 

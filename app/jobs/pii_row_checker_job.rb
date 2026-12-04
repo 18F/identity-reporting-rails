@@ -1,4 +1,4 @@
-class PiiRowCheckerJob < ApplicationJob
+class PiiRowCheckerJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :default

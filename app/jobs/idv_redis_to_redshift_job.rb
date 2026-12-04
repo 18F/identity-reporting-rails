@@ -1,4 +1,4 @@
-class IdvRedisToRedshiftJob < ApplicationJob
+class IdvRedisToRedshiftJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
   queue_as :default
 
@@ -34,6 +34,7 @@ class IdvRedisToRedshiftJob < ApplicationJob
         import_to_redshift
       end
     rescue => e
+      WarehouseAvailability.check_after_error!(e)
       log_message(:error, 'Error occurred.', false, { error: e.message })
       raise
     end

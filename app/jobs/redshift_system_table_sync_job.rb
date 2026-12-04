@@ -1,4 +1,4 @@
-class RedshiftSystemTableSyncJob < ApplicationJob
+class RedshiftSystemTableSyncJob < WarehouseJob
   queue_as :admin # May require superuser to read pg_table_def table
 
   # Redshift sizes VARCHAR/CHAR in *bytes*, not characters, and rejects any
@@ -22,6 +22,7 @@ class RedshiftSystemTableSyncJob < ApplicationJob
         upsert_data
         update_sync_time
       rescue StandardError => e
+        WarehouseAvailability.check_after_error!(e)
         error_msgs << "Error processing table #{table['source_table']}: #{e.message}"
       end
     end

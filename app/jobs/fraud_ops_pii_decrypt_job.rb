@@ -1,4 +1,4 @@
-class FraudOpsPiiDecryptJob < ApplicationJob
+class FraudOpsPiiDecryptJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :default
@@ -33,6 +33,7 @@ class FraudOpsPiiDecryptJob < ApplicationJob
     )
     nil
   rescue => e
+    WarehouseAvailability.check_after_error!(e)
     Rails.logger.error(log_format('Job failed', error: e.message, backtrace: e))
     raise
   end

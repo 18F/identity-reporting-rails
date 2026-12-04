@@ -18,6 +18,7 @@ class RedshiftPasswordRotator
   # Rotates Redshift login passwords for system users.
   # @param usernames [String, Array<String>, nil, all]
   def rotate(usernames = nil)
+    WarehouseAvailability.check!
     targets = rotation_targets(usernames)
 
     if targets.empty?

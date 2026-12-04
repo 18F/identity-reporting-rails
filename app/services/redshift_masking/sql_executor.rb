@@ -70,6 +70,7 @@ module RedshiftMasking
       Rails.logger.info(description)
       connection.execute(sql)
     rescue ActiveRecord::StatementInvalid => e
+      WarehouseAvailability.check_after_error!(e)
       Rails.logger.warn("Failed to apply correction: #{e.message}")
       Rails.logger.debug { "Failed SQL: #{sql}" }
     end

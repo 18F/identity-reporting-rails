@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class RedshiftMaskingJob < ApplicationJob
+class RedshiftMaskingJob < WarehouseJob
   queue_as :admin # Requires superuser for CREATE/ATTACH MASKING POLICY
 
   def perform(user_filter: nil)

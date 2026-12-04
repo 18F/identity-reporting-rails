@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class RedshiftSyncJob < ApplicationJob
+class RedshiftSyncJob < WarehouseJob
   include GoodJob::ActiveJobExtensions::Concurrency
 
   queue_as :admin # Requires superuser for CREATE USER, GRANT/REVOKE
@@ -19,6 +19,7 @@ class RedshiftSyncJob < ApplicationJob
       }.to_json,
     )
   rescue StandardError => e
+    WarehouseAvailability.check_after_error!(e)
     logger.error(
       {
         name: 'RedshiftSyncJob',

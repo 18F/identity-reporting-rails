@@ -10,6 +10,7 @@ class RedshiftMaskingSync
   )
 
   def sync(user_filter: nil)
+    WarehouseAvailability.check!
     Rails.logger.info('starting data controls sync')
 
     data_controls = YAML.safe_load(File.read(DATA_CONTROLS_PATH))

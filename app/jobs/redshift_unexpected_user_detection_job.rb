@@ -5,7 +5,7 @@
 
 require 'yaml'
 
-class RedshiftUnexpectedUserDetectionJob < ApplicationJob
+class RedshiftUnexpectedUserDetectionJob < WarehouseJob
   queue_as :default
 
   # System users that should be excluded from unexpected user detection

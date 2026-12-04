@@ -3,7 +3,7 @@
 require 'identity/hostdata'
 
 module Reports
-  class BaseReport < ApplicationJob
+  class BaseReport < WarehouseJob
     queue_as :long_running
 
     def self.transaction_with_timeout(rails_env = Rails.env)

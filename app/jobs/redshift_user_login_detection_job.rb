@@ -9,12 +9,13 @@
 #
 require 'yaml'
 
-class RedshiftUserLoginDetectionJob < ApplicationJob
+class RedshiftUserLoginDetectionJob < WarehouseJob
   queue_as :admin # Requires superuser to read SYS_CONNECTION_LOG
 
   def perform
     log_user_logins
   rescue StandardError => e
+    WarehouseAvailability.check_after_error!(e)
     log_error(e.message)
   end
 

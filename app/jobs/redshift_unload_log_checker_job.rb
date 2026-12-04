@@ -1,4 +1,4 @@
-class RedshiftUnloadLogCheckerJob < ApplicationJob
+class RedshiftUnloadLogCheckerJob < WarehouseJob
   queue_as :admin # Requires superuser to read STL_UNLOAD_LOG
 
   def perform

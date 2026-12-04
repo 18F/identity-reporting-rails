@@ -59,6 +59,7 @@ module Reports
         begin
           generate_and_upload_report_for_issuer(issuer_config)
         rescue StandardError => err
+          WarehouseAvailability.check_after_error!(err)
           issuer_string = issuer_config['issuer_string']
           log_message(
             :error,
