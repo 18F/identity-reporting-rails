@@ -64,6 +64,30 @@ RSpec.describe DuplicateRowCheckerJob, type: :job do
       end
     end
 
+    context 'with logs.historical_events' do
+      before do
+        2.times do
+          DataWarehouseApplicationRecord.connection.execute(
+            "INSERT INTO logs.historical_events (id, name) VALUES ('1', 'Duplicate')",
+          )
+        end
+      end
+
+      it 'still checks it when asked explicitly' do
+        expected_message =
+          'DuplicateRowCheckerJob: Found 1 duplicate(s) in "logs"."historical_events"'
+        expect(Rails.logger).to receive(:warn).with(expected_message)
+        logs_job.perform('historical_events', 'logs')
+      end
+
+      it 'skips it in the recurring run' do
+        travel_to(Time.zone.local(2026, 1, 3, 2, 0, 0)) do
+          expect(Rails.logger).not_to receive(:warn).with(/historical_events/)
+          described_class.new.perform
+        end
+      end
+    end
+
     context 'when performed without table arguments' do
       before do
         allow(SchemaTableService).to receive(:generate_schema_table_hash).and_return(

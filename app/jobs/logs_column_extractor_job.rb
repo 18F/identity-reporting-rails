@@ -67,15 +67,28 @@ class LogsColumnExtractorJob < ApplicationJob
     ],
   }
 
-  SOURCE_TABLE_NAMES = ['unextracted_events', 'unextracted_production']
+  # The historical events backfill stages into historical_logs.unextracted_historical_events
+  # and extracts into logs.historical_events using the same columns as events.
+  COLUMN_MAPPING[:unextracted_historical_events] = COLUMN_MAPPING[:unextracted_events]
+
+  SOURCE_TABLE_NAMES = [
+    'unextracted_events',
+    'unextracted_production',
+    'unextracted_historical_events',
+  ]
+  HISTORICAL_SOURCE_TABLE_NAME = 'unextracted_historical_events'
+  # Recurring jobs run with the default logs schemas. The historical staging schema is
+  # only ever passed explicitly (see the historical_logs:extract rake task).
+  SOURCE_SCHEMA_NAMES = ['logs', 'historical_logs']
   TYPES_TO_EXTRACT_AS_TEXT = ['TIMESTAMP']
 
-  def perform(target_table_name)
-    @schema_name = 'logs'
+  def perform(target_table_name, source_schema_name = 'logs')
+    @schema_name = source_schema_name
+    @target_schema_name = 'logs'
     @target_table_name = target_table_name
     @source_table_name = "unextracted_#{target_table_name}"
     @temp_table_suffix = Time.current.to_i
-    unless SOURCE_TABLE_NAMES.include?(@source_table_name)
+    unless valid_source?
       Rails.logger.info(
         {
           job: self.class.name,
@@ -154,9 +167,21 @@ class LogsColumnExtractorJob < ApplicationJob
     )
   end
 
+  # The historical source lives in historical_logs; every other source stays in logs.
+  def valid_source?
+    return false unless SOURCE_TABLE_NAMES.include?(@source_table_name)
+    return false unless SOURCE_SCHEMA_NAMES.include?(@schema_name)
+
+    historical_table = @source_table_name == HISTORICAL_SOURCE_TABLE_NAME
+    historical_schema = @schema_name == 'historical_logs'
+    historical_table == historical_schema
+  end
+
   def build_params
     {
       schema_name: DataWarehouseApplicationRecord.connection.quote_table_name(@schema_name),
+      target_schema_name: DataWarehouseApplicationRecord.
+        connection.quote_table_name(@target_schema_name),
       source_table_name: DataWarehouseApplicationRecord.
         connection.quote_table_name(@source_table_name),
       source_table_name_temp: DataWarehouseApplicationRecord.
@@ -228,7 +253,7 @@ class LogsColumnExtractorJob < ApplicationJob
     # to avoid scanning the entire target table (19B+ records in production).
     # Deduplication happens in create_temp_source_table_without_dups_query.
     format(<<~SQL, build_params)
-      INSERT INTO %{schema_name}.%{target_table_name} (#{vars[:insert_columns]})
+      INSERT INTO %{target_schema_name}.%{target_table_name} (#{vars[:insert_columns]})
       SELECT #{vars[:insert_values]}
       FROM %{source_table_name_temp};
     SQL
@@ -286,7 +311,7 @@ class LogsColumnExtractorJob < ApplicationJob
   end
 
   def get_unique_id
-    if @source_table_name in 'unextracted_events'
+    if ['unextracted_events', HISTORICAL_SOURCE_TABLE_NAME].include?(@source_table_name)
       'id'
     elsif @source_table_name in 'unextracted_production'
       'uuid'

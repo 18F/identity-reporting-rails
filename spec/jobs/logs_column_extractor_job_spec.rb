@@ -351,5 +351,99 @@ RSpec.describe LogsColumnExtractorJob, type: :job do
         expect(target_count).to eq(2)
       end
     end
+
+    context 'when extracting the historical events staging table' do
+      let(:connection) { DataWarehouseApplicationRecord.connection }
+      let(:historical_job) { LogsColumnExtractorJob.new }
+
+      def log_messages
+        messages = []
+        allow(Rails.logger).to receive(:info) { |message| messages << JSON.parse(message) }
+        messages
+      end
+
+      before do
+        connection.execute('CREATE SCHEMA IF NOT EXISTS historical_logs')
+        connection.execute(<<~SQL)
+          CREATE TABLE historical_logs.unextracted_historical_events (
+            message JSONB,
+            cloudwatch_timestamp TIMESTAMP
+          )
+        SQL
+        uuids.each do |uuid|
+          connection.execute(
+            ActiveRecord::Base.sanitize_sql_array(
+              [
+                'INSERT INTO historical_logs.unextracted_historical_events ' \
+                'VALUES (?::jsonb, ?)',
+                { id: uuid, name: 'Sign in page visited', properties: { pid: 10330 } }.to_json,
+                '2024-10-11 20:34:17',
+              ],
+            ),
+          )
+        end
+      end
+
+      it 'extracts into logs.historical_events and leaves logs.events alone' do
+        messages = log_messages
+
+        historical_job.perform('historical_events', 'historical_logs')
+
+        expect(messages.last).to include(
+          'success' => true,
+          'message' => 'Query executed successfully',
+          'schema_name' => 'historical_logs',
+          'source_table_name' => 'unextracted_historical_events',
+          'target_table_name' => 'historical_events',
+        )
+        rows = connection.exec_query('SELECT id, name, pid FROM logs.historical_events ORDER BY id')
+        expect(rows.map { |row| row['id'] }).to eq(uuids)
+        expect(rows.first['name']).to eq('Sign in page visited')
+        expect(rows.first['pid']).to eq(10330)
+        expect(connection.exec_query('SELECT COUNT(*) AS c FROM logs.events').first['c']).to eq(0)
+      end
+
+      it 'removes extracted rows from the staging table' do
+        historical_job.perform('historical_events', 'historical_logs')
+
+        count = connection.exec_query(
+          'SELECT COUNT(*) AS c FROM historical_logs.unextracted_historical_events',
+        ).first['c']
+        expect(count).to eq(0)
+      end
+
+      it 'rejects the historical source in the default logs schema' do
+        messages = log_messages
+
+        historical_job.perform('historical_events')
+
+        expect(messages.last).to include('success' => false, 'message' => 'Invalid table name')
+        count = connection.exec_query('SELECT COUNT(*) AS c FROM logs.historical_events').first['c']
+        expect(count).to eq(0)
+      end
+
+      it 'rejects a live source in the historical schema' do
+        messages = log_messages
+
+        historical_job.perform('events', 'historical_logs')
+
+        expect(messages.last).to include('success' => false, 'message' => 'Invalid table name')
+      end
+
+      it 'rejects schemas outside the allowlist' do
+        messages = log_messages
+
+        historical_job.perform('events', 'idp')
+
+        expect(messages.last).to include('success' => false, 'message' => 'Invalid table name')
+      end
+
+      it 'keys concurrency on the target table so it cannot collide with events' do
+        job = LogsColumnExtractorJob.new('historical_events', 'historical_logs')
+
+        expect(job.good_job_concurrency_key).
+          to eq('LogsColumnExtractorJob-default-logs-historical_events')
+      end
+    end
   end
 end

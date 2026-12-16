@@ -24,6 +24,22 @@ RSpec.describe SchemaTableService do
         end
       end
     end
+    context 'when a table is excluded from recurring checks' do
+      it 'omits logs.historical_events but keeps the live logs tables' do
+        tables = SchemaTableService.generate_schema_table_hash['logs']
+
+        expect(tables).not_to include('historical_events')
+        expect(tables).to include('events', 'production', 'unextracted_events')
+      end
+
+      it 'only excludes the table in the logs schema' do
+        DataWarehouseApplicationRecord.connection.execute(
+          'CREATE TABLE idp.historical_events (id integer)',
+        )
+
+        expect(SchemaTableService.fetch_tables_for_schema('idp')).to include('historical_events')
+      end
+    end
     context 'when schema exists but no tables' do
       let!(:schema_name) { { 'logs' => [], 'idp' => [] } }
 

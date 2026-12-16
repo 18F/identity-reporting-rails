@@ -109,3 +109,29 @@ for events ingested going forward. To populate historical rows from the retained
 
 It only updates rows where `event_type IS NULL`, so it is safe to re-run and to
 run while ingestion continues. No ingestion pause is required.
+
+## Historical events backfill
+
+Historical CloudWatch events (exported with `bin/data-warehouse/backfill` in
+identity-devops under a `historical-backfill/` prefix) are loaded in two steps so
+that no recurring job maintains them:
+
+1. A Redshift notebook (run by a person, not deployed) copies the exported objects
+   from S3 into `historical_logs.unextracted_historical_events` (`message` SUPER,
+   `cloudwatch_timestamp`). The schema and table are created by the notebook, not by
+   a migration, and can be dropped with `DROP SCHEMA historical_logs CASCADE` once the
+   backfill is done.
+2. This task extracts them into `logs.historical_events` (created by migration,
+   same columns as `logs.events`), using the same logic as `LogsColumnExtractorJob`:
+
+       bundle exec rails historical_logs:extract[dry_run]   # report row counts only
+       bundle exec rails historical_logs:extract            # extract
+
+   The task runs the job with `perform_now` as whichever Redshift user the process
+   resolves (`superuser` unless `REDSHIFT_SECRET_SUFFIX` is set), takes a Postgres
+   advisory lock so two runs cannot overlap, fails if rows remain in the staging
+   table, and finishes with a duplicate check on `logs.historical_events`.
+
+`logs.historical_events` is excluded from `SchemaTableService`, so
+`ExtractorRowCheckerEnqueueJob` and the recurring `DuplicateRowCheckerJob` run skip
+it. It is still covered by the `logs` schema grants in `redshift_config.yaml`.

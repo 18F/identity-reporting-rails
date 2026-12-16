@@ -24,6 +24,18 @@ RSpec.describe ExtractorRowCheckerEnqueueJob, type: :job do
       expect { ExtractorRowCheckerEnqueueJob.new.perform }.not_to raise_error
     end
 
+    it 'does not enqueue checks for logs.historical_events' do
+      allow(SchemaTableService).to receive(:generate_schema_table_hash).and_call_original
+      adapter = ActiveJob::QueueAdapters::TestAdapter.new
+      allow(PiiRowCheckerJob).to receive(:queue_adapter).and_return(adapter)
+
+      described_class.perform_now
+
+      enqueued_tables = adapter.enqueued_jobs.map { |job| job[:args].first }
+      expect(enqueued_tables).to include('events', 'unextracted_events')
+      expect(enqueued_tables).not_to include('historical_events')
+    end
+
     it 'enqueues checks on every invocation while previous checks are pending' do
       adapter = ActiveJob::QueueAdapters::TestAdapter.new
       allow(PiiRowCheckerJob).to receive(:queue_adapter).and_return(adapter)
