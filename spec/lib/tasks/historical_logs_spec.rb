@@ -30,6 +30,13 @@ RSpec.describe 'historical_logs:extract', type: :task do
     )
   end
 
+  def target_table_exists?
+    connection.exec_query(
+      "SELECT 1 FROM information_schema.tables " \
+      "WHERE table_schema = 'logs' AND table_name = 'historical_events'",
+    ).any?
+  end
+
   def count(table)
     connection.exec_query("SELECT COUNT(*) AS c FROM #{table}").first['c']
   end
@@ -72,7 +79,24 @@ RSpec.describe 'historical_logs:extract', type: :task do
       task.invoke('dry_run')
 
       expect(count('historical_logs.unextracted_historical_events')).to eq(2)
-      expect(count('logs.historical_events')).to eq(0)
+      expect(target_table_exists?).to eq(false)
+    end
+
+    it 'creates the target table when it is missing' do
+      expect(target_table_exists?).to eq(false)
+
+      task.invoke
+
+      expect(target_table_exists?).to eq(true)
+    end
+
+    it 'keeps rows already in an existing target table' do
+      connection.execute('CREATE TABLE logs.historical_events (LIKE logs.events)')
+      connection.execute("INSERT INTO logs.historical_events (id) VALUES ('existing')")
+
+      task.invoke
+
+      expect(count('logs.historical_events')).to eq(3)
     end
 
     it 'rejects an unknown mode' do

@@ -25,6 +25,9 @@ RSpec.describe ExtractorRowCheckerEnqueueJob, type: :job do
     end
 
     it 'does not enqueue checks for logs.historical_events' do
+      DataWarehouseApplicationRecord.connection.execute(
+        'CREATE TABLE logs.historical_events (LIKE logs.events)',
+      )
       allow(SchemaTableService).to receive(:generate_schema_table_hash).and_call_original
       adapter = ActiveJob::QueueAdapters::TestAdapter.new
       allow(PiiRowCheckerJob).to receive(:queue_adapter).and_return(adapter)

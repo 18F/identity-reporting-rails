@@ -52,37 +52,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_10_120000) do
     t.string "visitor_id"
   end
 
-  create_table "logs.historical_events", id: false, force: :cascade do |t|
-    t.boolean "browser_bot"
-    t.string "browser_device_name"
-    t.boolean "browser_mobile"
-    t.string "browser_name"
-    t.string "browser_platform_name"
-    t.string "browser_platform_version"
-    t.string "browser_version"
-    t.datetime "cloudwatch_timestamp", precision: nil
-    t.string "git_branch"
-    t.string "git_sha"
-    t.string "hostname"
-    t.string "id", null: false
-    t.string "locale"
-    t.string "log_filename"
-    t.jsonb "message"
-    t.string "name"
-    t.boolean "new_event"
-    t.string "path", limit: 12000
-    t.integer "pid"
-    t.string "service_provider"
-    t.boolean "success"
-    t.datetime "time", precision: nil
-    t.string "trace_id"
-    t.string "user_agent", limit: 12000
-    t.string "user_id"
-    t.string "user_ip"
-    t.string "visit_id"
-    t.string "visitor_id"
-  end
-
   create_table "logs.production", id: false, force: :cascade do |t|
     t.string "action"
     t.datetime "cloudwatch_timestamp", precision: nil

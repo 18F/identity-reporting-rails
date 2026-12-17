@@ -66,6 +66,9 @@ RSpec.describe DuplicateRowCheckerJob, type: :job do
 
     context 'with logs.historical_events' do
       before do
+        DataWarehouseApplicationRecord.connection.execute(
+          'CREATE TABLE logs.historical_events (LIKE logs.events)',
+        )
         2.times do
           DataWarehouseApplicationRecord.connection.execute(
             "INSERT INTO logs.historical_events (id, name) VALUES ('1', 'Duplicate')",

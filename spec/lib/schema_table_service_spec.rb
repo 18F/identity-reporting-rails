@@ -26,6 +26,9 @@ RSpec.describe SchemaTableService do
     end
     context 'when a table is excluded from recurring checks' do
       it 'omits logs.historical_events but keeps the live logs tables' do
+        DataWarehouseApplicationRecord.connection.execute(
+          'CREATE TABLE logs.historical_events (LIKE logs.events)',
+        )
         tables = SchemaTableService.generate_schema_table_hash['logs']
 
         expect(tables).not_to include('historical_events')

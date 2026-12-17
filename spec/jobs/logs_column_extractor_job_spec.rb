@@ -364,6 +364,7 @@ RSpec.describe LogsColumnExtractorJob, type: :job do
 
       before do
         connection.execute('CREATE SCHEMA IF NOT EXISTS historical_logs')
+        connection.execute('CREATE TABLE logs.historical_events (LIKE logs.events)')
         connection.execute(<<~SQL)
           CREATE TABLE historical_logs.unextracted_historical_events (
             message JSONB,

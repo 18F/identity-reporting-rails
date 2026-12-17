@@ -4,6 +4,7 @@ namespace :historical_logs do
   module HistoricalLogs
     STAGING_SCHEMA = 'historical_logs'
     STAGING_TABLE = 'unextracted_historical_events'
+    TARGET_SCHEMA = 'logs'
     TARGET_TABLE = 'historical_events'
     # Session-level advisory lock on the primary (Postgres) database. Redshift has no
     # advisory locks, and perform_now bypasses GoodJob's one-job-per-key limit.
@@ -15,13 +16,26 @@ namespace :historical_logs do
       connection.exec_query("SELECT COUNT(*) AS c FROM #{qualified_table}").first['c']
     end
 
-    def staging_table_exists?(connection)
+    def table_exists?(connection, schema, table)
       connection.exec_query(
         ActiveRecord::Base.sanitize_sql_array(
           ['SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
-           STAGING_SCHEMA, STAGING_TABLE],
+           schema, table],
         ),
       ).any?
+    end
+
+    def staging_table_exists?(connection)
+      table_exists?(connection, STAGING_SCHEMA, STAGING_TABLE)
+    end
+
+    def target_table_exists?(connection)
+      table_exists?(connection, TARGET_SCHEMA, TARGET_TABLE)
+    end
+
+    def create_target_table(connection)
+      target = "#{TARGET_SCHEMA}.#{TARGET_TABLE}"
+      connection.execute("CREATE TABLE IF NOT EXISTS #{target} (LIKE #{TARGET_SCHEMA}.events)")
     end
 
     def with_lock
@@ -49,7 +63,7 @@ namespace :historical_logs do
 
     connection = DataWarehouseApplicationRecord.connection
     staging = "#{HistoricalLogs::STAGING_SCHEMA}.#{HistoricalLogs::STAGING_TABLE}"
-    target = "logs.#{HistoricalLogs::TARGET_TABLE}"
+    target = "#{HistoricalLogs::TARGET_SCHEMA}.#{HistoricalLogs::TARGET_TABLE}"
 
     log = ->(message, **data) do
       payload = { task: 'historical_logs:extract', message: message }.merge(data)
@@ -63,7 +77,8 @@ namespace :historical_logs do
 
     redshift_user = connection.select_value('SELECT current_user')
     source_before = HistoricalLogs.count(connection, staging)
-    target_before = HistoricalLogs.count(connection, target)
+    target_before =
+      HistoricalLogs.target_table_exists?(connection) ? HistoricalLogs.count(connection, target) : 0
     log.call(
       dry_run ? 'Dry run' : 'Extraction starting',
       redshift_user: redshift_user,
@@ -73,6 +88,7 @@ namespace :historical_logs do
     next if dry_run || source_before.zero?
 
     ran = HistoricalLogs.with_lock do
+      HistoricalLogs.create_target_table(connection)
       LogsColumnExtractorJob.perform_now(
         HistoricalLogs::TARGET_TABLE,
         HistoricalLogs::STAGING_SCHEMA,

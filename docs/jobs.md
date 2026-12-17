@@ -121,8 +121,9 @@ that no recurring job maintains them:
    `cloudwatch_timestamp`). The schema and table are created by the notebook, not by
    a migration, and can be dropped with `DROP SCHEMA historical_logs CASCADE` once the
    backfill is done.
-2. This task extracts them into `logs.historical_events` (created by migration,
-   same columns as `logs.events`), using the same logic as `LogsColumnExtractorJob`:
+2. This task extracts them into `logs.historical_events` (same columns as `logs.events`;
+   the task creates it with `CREATE TABLE IF NOT EXISTS ... (LIKE logs.events)`, not a
+   migration), using the same logic as `LogsColumnExtractorJob`:
 
        bundle exec rails historical_logs:extract[dry_run]   # report row counts only
        bundle exec rails historical_logs:extract            # extract
