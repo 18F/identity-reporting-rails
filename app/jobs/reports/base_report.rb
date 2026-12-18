@@ -84,12 +84,13 @@ module Reports
       @s3_client ||= JobHelpers::S3Helper.new.s3_client
     end
 
-    def upload_file_to_s3_bucket(path:, body:, content_type:, bucket: bucket_name)
+    def upload_file_to_s3_bucket(path:, body:, content_type:, bucket: bucket_name,
+                                 log_uploads: true)
       url = "s3://#{bucket}/#{path}"
-      logger.info("#{class_name}: uploading to #{url}")
+      logger.info("#{class_name}: uploading to #{url}") if log_uploads
       obj = Aws::S3::Resource.new(client: s3_client).bucket(bucket).object(path)
       obj.put(body: body, acl: 'private', content_type: content_type)
-      logger.debug("#{class_name}: upload completed to #{url}")
+      logger.debug("#{class_name}: upload completed to #{url}") if log_uploads
       url
     end
   end

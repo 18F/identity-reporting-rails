@@ -13,20 +13,31 @@ module Reporting
 
   # Example: October 2025 through the latest completed month (all issuers):
   # require 'reporting/partner_report_upload_orchestrator'
-  # Reporting::PartnerReportUploadOrchestrator.run_interactively(
-  #   start_date: '2025-10-01', end_date: Date.current.beginning_of_month - 1,
-  #   report_cadence: 'monthly', report_version: 'v2',
-  # )
+  #  summary = Reporting::PartnerReportUploadOrchestrator.run_interactively(
+  #    start_date: '2025-10-01',
+  #    end_date: '2026-11-30',
+  #    report_cadence: 'monthly',
+  #    report_version: 'v2',
+  #    auto_continue: true,
+  #    min_success_percentage: 95,
+  #    suppress_upload_logs: true,
+  #  ); nil
 
   class PartnerReportUploadOrchestrator
     MAX_PERIODS = 366
 
-    def self.run_interactively(input: $stdin, output: $stdout, **options)
-      new(**options).run_interactively(input: input, output: output)
+    def self.run_interactively(input: $stdin, output: $stdout,
+                               auto_continue: false, min_success_percentage: 95, **options)
+      new(**options).run_interactively(
+        input: input,
+        output: output,
+        auto_continue: auto_continue,
+        min_success_percentage: min_success_percentage,
+      )
     end
 
     def initialize(start_date:, end_date:, report_cadence: 'monthly', report_version: 'v2',
-                   included_issuers: nil, excluded_issuers: nil)
+                   included_issuers: nil, excluded_issuers: nil, suppress_upload_logs: true)
       @start_date = Date.parse(start_date.to_s)
       @end_date = Date.parse(end_date.to_s)
       raise ArgumentError, 'start_date must be on or before end_date' if @start_date > @end_date
@@ -38,6 +49,7 @@ module Reporting
       end
       @report_cadence = report_cadence
       @report_version = report_version
+      @suppress_upload_logs = suppress_upload_logs == true
       @included_issuers = normalize_issuers(included_issuers)
       @excluded_issuers = normalize_issuers(excluded_issuers)
       if @included_issuers && @excluded_issuers
@@ -45,8 +57,18 @@ module Reporting
       end
     end
 
-    def run_interactively(input: $stdin, output: $stdout)
+    def run_interactively(input: $stdin, output: $stdout,
+                          auto_continue: false, min_success_percentage: 95)
+      unless min_success_percentage.is_a?(Numeric) &&
+             min_success_percentage.between?(0, 100)
+        raise ArgumentError, 'min_success_percentage must be a number from 0 through 100'
+      end
+
       target = preview(output)
+      if auto_continue
+        output.puts "Automatic mode: continue at >= #{min_success_percentage}% success; "\
+                    'stop on period errors or no eligible results.'
+      end
       output.puts 'Type yes to begin overwriting reports; anything else cancels:'
       confirmed = input.gets&.strip == 'yes'
       results = []
@@ -57,10 +79,27 @@ module Reporting
           result = run_period(period)
           results << result
           print_result(result, output)
+
+          if auto_continue
+            percentage = success_percentage(result)
+            output.puts format('  Success: %.2f%%', percentage) unless percentage.nil?
+
+            acceptable = !result[:error] &&
+                         !percentage.nil? &&
+                         percentage >= min_success_percentage
+
+            unless acceptable
+              output.puts 'Automatic continuation stopped: period error, no eligible '\
+                          'results, or success below the threshold.'
+              break
+            end
+          end
+
           break if results.length == periods.length
+          next if auto_continue
           next if run_all && !result[:error]
 
-          # Even in all mode, a period-level error needs an explicit continue
+          # Interactive all mode pauses on period-level errors.
           choice = read_choice(input, output)
           break if choice == 'stop'
           run_all = choice == 'all'
@@ -71,6 +110,19 @@ module Reporting
     end
 
     private
+
+    def success_percentage(result)
+      total = result[:uploaded_count] +
+              result[:failed_count] +
+              result[:skipped_count] +
+              result[:missing_issuers].length
+      return nil if total.zero?
+
+      100.0 * result[:uploaded_count] / total
+    end
+
+    def normalize_issuers(issuers)
+      return nil if issuers.nil?
 
     def normalize_issuers(issuers)
       return nil if issuers.nil?
@@ -123,7 +175,8 @@ module Reporting
         { report_cadence: @report_cadence,
           included_issuers: @included_issuers,
           excluded_issuers: @excluded_issuers,
-          skip_confirmation_delay: true }
+          skip_confirmation_delay: true,
+          suppress_upload_logs: @suppress_upload_logs }
       )
       result = job.perform_now
       raise StandardError, 'Upload job did not return a structured result' unless result.is_a?(Hash)

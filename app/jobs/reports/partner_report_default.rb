@@ -43,6 +43,7 @@ module Reports
       options ||= {}
       @result = nil
       @period_date = nil
+      @suppress_upload_logs = options[:suppress_upload_logs] == true
       @report_cadence = options.fetch(:report_cadence, DEFAULT_CADENCE)
       unless Reporting::PartnerReportPeriod::CADENCES.include?(@report_cadence)
         raise ArgumentError, "Invalid report_cadence: #{@report_cadence}"
@@ -269,6 +270,7 @@ module Reports
         body: json_file(json_data),
         content_type: 'application/json',
         bucket: bucket_name,
+        log_uploads: !@suppress_upload_logs,
       )
     end
 
