@@ -54,7 +54,8 @@ RSpec.describe Reporting::PartnerReportUploadOrchestrator do
       { report_cadence: 'monthly',
         included_issuers: ['issuer1'],
         excluded_issuers: nil,
-        skip_confirmation_delay: true }
+        skip_confirmation_delay: true,
+        suppress_upload_logs: true }
     )
     expect(upload_job).to have_received(:perform_now).twice
     expect(summary).to include(
@@ -182,5 +183,44 @@ RSpec.describe Reporting::PartnerReportUploadOrchestrator do
     expect do
       run_with("yes\n", start_date: '1900-01-01', end_date: '2026-01-01')
     end.to raise_error(ArgumentError, /exceeds/)
+  end
+  it 'automatically continues at 95 percent and stops below it' do
+    at_threshold = result.merge(uploaded_count: 95, failed_count: 5, skipped_count: 0)
+    below_threshold = at_threshold.merge(uploaded_count: 94, failed_count: 6)
+    allow(upload_job).to receive(:perform_now).
+      and_return(at_threshold, below_threshold, at_threshold)
+
+    summary = run_with("yes\n", auto_continue: true)
+
+    expect(upload_job).to have_received(:perform_now).twice
+    expect(summary[:status]).to eq('stopped')
+    expect(summary[:unattempted_periods].length).to eq(1)
+    expect(output.string).not_to include('Type "next"')
+  end
+
+  it 'stops automatic continuation on a period error even at 100 percent success' do
+    allow(upload_job).to receive(:perform_now).
+      and_raise(StandardError, 'warehouse unavailable')
+    allow(upload_job).to receive(:result).and_return(
+      result.merge(uploaded_count: 100, failed_count: 0, skipped_count: 0),
+    )
+
+    summary = run_with("yes\n", auto_continue: true)
+
+    expect(upload_job).to have_received(:perform_now).once
+    expect(summary[:status]).to eq('stopped')
+    expect(summary[:failed_period_count]).to eq(1)
+    expect(output.string).not_to include('Type "next"')
+  end
+
+  it 'prints overall progress after each period' do
+    run_with("yes\nall\n", end_date: '2026-04-30')
+
+    expect(output.string).to include(
+      'Progress: 25% (1/4 periods attempted)',
+      'Progress: 50% (2/4 periods attempted)',
+      'Progress: 75% (3/4 periods attempted)',
+      'Progress: 100% (4/4 periods attempted)',
+    )
   end
 end

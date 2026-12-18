@@ -625,6 +625,7 @@ RSpec.describe Reports::PartnerReportDefault do
         body: JSON.pretty_generate(sample_json_data),
         content_type: 'application/json',
         bucket: bucket_name,
+        log_uploads: true,
       )
       job.send(:upload_to_s3, sample_json_data, service_provider_id: 123, period_date: period_date)
     end
@@ -662,6 +663,7 @@ RSpec.describe Reports::PartnerReportDefault do
           body: body,
           content_type: 'application/json',
           bucket: bucket_name,
+          log_uploads: true,
         )
 
         v1_job.send(

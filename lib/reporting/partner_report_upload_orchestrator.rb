@@ -67,18 +67,23 @@ module Reporting
       target = preview(output)
       if auto_continue
         output.puts "Automatic mode: continue at >= #{min_success_percentage}% success; "\
-                    'stop on period errors or no eligible results.'
+                    "stop on period errors or no eligible results."
       end
       output.puts 'Type yes to begin overwriting reports; anything else cancels:'
       confirmed = input.gets&.strip == 'yes'
       results = []
       run_all = false
+      last_progress_percentage = 0
 
       if confirmed
         periods.each do |period|
           result = run_period(period)
           results << result
           print_result(result, output)
+
+          last_progress_percentage = print_progress(
+            results.length, last_progress_percentage, output
+          )
 
           if auto_continue
             percentage = success_percentage(result)
@@ -121,8 +126,14 @@ module Reporting
       100.0 * result[:uploaded_count] / total
     end
 
-    def normalize_issuers(issuers)
-      return nil if issuers.nil?
+    def print_progress(attempted_count, last_percentage, output)
+      percentage = (attempted_count * 100 / periods.length / 5) * 5
+      return last_percentage if percentage <= last_percentage
+
+      output.puts "Progress: #{percentage}% "\
+                  "(#{attempted_count}/#{periods.length} periods attempted)"
+      percentage
+    end
 
     def normalize_issuers(issuers)
       return nil if issuers.nil?
