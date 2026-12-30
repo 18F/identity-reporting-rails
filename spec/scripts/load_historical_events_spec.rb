@@ -137,7 +137,7 @@ RSpec.describe HistoricalEventsBackfill do
   end
 
   describe 'staging validation' do
-    it 'stops on duplicate extracted IDs before the target transaction' do
+    it 'stops when COPY loaded fewer records than conversion produced' do
       database = instance_double(ActiveRecord::ConnectionAdapters::PostgreSQLAdapter)
       allow(loader).to receive(:extracted_select).and_return('SELECT message, cloudwatch_timestamp')
       loader.instance_variable_set(:@connection, database)
@@ -145,11 +145,10 @@ RSpec.describe HistoricalEventsBackfill do
       allow(database).to receive(:execute)
       allow(database).to receive(:quote) { |value| "'#{value}'" }
       allow(database).to receive(:select_value).with('SELECT COUNT(*) FROM historical_raw').
-        and_return(2)
-      allow(database).to receive(:select_value).with(/duplicated_ids/).and_return(1)
+        and_return(1)
       expect(database).not_to receive(:transaction)
       expect { loader.stage('s3://example/manifest.json') }.
-        to raise_error('Duplicate event IDs in export: 1')
+        to raise_error('COPY count differs from accepted record count')
     end
   end
 
@@ -261,12 +260,28 @@ RSpec.describe HistoricalEventsBackfill do
         to eq(['old-event', 'outside-event'])
     end
 
-    it 'rejects IDs already present outside the requested window' do
+    it 'preserves duplicate IDs within the batch and outside the window on replay' do
       connection.execute(<<~SQL)
         INSERT INTO logs.historical_events (id, cloudwatch_timestamp)
         VALUES ('new-event', '2023-12-31 23:59:59')
       SQL
-      expect { loader.replace_or_insert }.to raise_error(/outside the replay window/)
+      connection.execute(<<~SQL)
+        INSERT INTO historical_extracted (id, cloudwatch_timestamp, message)
+        VALUES ('new-event', '2024-01-01 00:00:00.456', '{"id":"new-event","name":"second"}')
+      SQL
+      loader.instance_variable_get(:@counts)[:accepted_records] = 2
+      loader.instance_variable_set(:@replace_window, true)
+      2.times { loader.replace_or_insert }
+      expect(connection.select_value('SELECT COUNT(*) FROM logs.historical_events').to_i).to eq(3)
+      window_count = connection.select_value(
+        "SELECT COUNT(*) FROM logs.historical_events WHERE #{loader.window_predicate}",
+      ).to_i
+      expect(window_count).to eq(2)
+      messages = connection.select_values(
+        "SELECT message FROM logs.historical_events WHERE #{loader.window_predicate} " \
+        "ORDER BY cloudwatch_timestamp",
+      )
+      expect(messages.map { |message| JSON.parse(message)['name'] }).to eq([nil, 'second'])
     end
 
     it 'detects column drift before loading the destination' do

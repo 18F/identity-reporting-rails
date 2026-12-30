@@ -262,14 +262,6 @@ class HistoricalEventsBackfill
       CREATE TEMP TABLE historical_extracted AS
       #{extracted_select} FROM historical_raw
     SQL
-    duplicates = @connection.select_value(<<~SQL).to_i
-      SELECT COUNT(*) FROM (
-        SELECT id FROM historical_extracted GROUP BY id HAVING COUNT(*) > 1
-      ) duplicated_ids
-    SQL
-    # The live job arbitrarily keeps one row per id. Reject ambiguous backfills
-    # instead of replacing an existing window with an arbitrary winner.
-    raise "Duplicate event IDs in export: #{duplicates}" if duplicates.positive?
   end
 
   def window_predicate(qualifier = '')
@@ -293,12 +285,6 @@ class HistoricalEventsBackfill
       if existing.positive? && !@replace_window
         raise 'Window already contains rows; use --replace-window to replay'
       end
-      conflicts = @connection.select_value(<<~SQL).to_i
-        SELECT COUNT(*) FROM #{TARGET} target
-        JOIN historical_extracted source ON target.id = source.id
-        WHERE NOT (#{window_predicate('target.')}) OR target.cloudwatch_timestamp IS NULL
-      SQL
-      raise 'Event IDs already exist outside the replay window' if conflicts.positive?
       @connection.execute("DELETE FROM #{TARGET} WHERE #{window_predicate}") if @replace_window
       @connection.execute(<<~SQL)
         INSERT INTO #{TARGET} (#{column_list})
