@@ -307,6 +307,39 @@ RSpec.describe HistoricalEventsBackfill do
     end
   end
 
+  describe 'sort key configuration' do
+    let(:database) { double('Redshift metadata connection') }
+
+    before { loader.instance_variable_set(:@connection, database) }
+
+    it 'does not alter an already inherited timestamp sort key' do
+      columns = [
+        { 'column_name' => 'message', 'sortkey' => 0 },
+        { 'column_name' => 'cloudwatch_timestamp', 'sortkey' => 1 },
+      ]
+      allow(database).to receive(:exec_query).with(/svv_redshift_columns/).and_return(columns)
+      expect(database).not_to receive(:execute)
+      2.times { loader.ensure_sort_key! }
+    end
+
+    it 'sets the timestamp sort key when it is different' do
+      columns = [
+        { 'column_name' => 'id', 'sortkey' => 1 },
+        { 'column_name' => 'cloudwatch_timestamp', 'sortkey' => 0 },
+      ]
+      allow(database).to receive(:exec_query).with(/svv_redshift_columns/).and_return(columns)
+      expect(database).to receive(:execute).
+        with('ALTER TABLE logs.historical_events ALTER SORTKEY (cloudwatch_timestamp)')
+      loader.ensure_sort_key!
+    end
+
+    it 'stops if metadata is unavailable rather than assuming there is no sort key' do
+      allow(database).to receive(:exec_query).and_return([])
+      expect(database).not_to receive(:execute)
+      expect { loader.ensure_sort_key! }.to raise_error('Cannot inspect historical_events sort key')
+    end
+  end
+
   describe 'atomic replay', :aggregate_failures do
     before do
       # Use real local SQL transactions to verify rollback and replay. COPY,

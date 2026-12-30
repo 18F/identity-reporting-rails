@@ -229,7 +229,6 @@ class HistoricalEventsBackfill
     target = column_signature('historical_events')
     if target.empty?
       @connection.execute("CREATE TABLE #{TARGET} (LIKE logs.events INCLUDING DEFAULTS)")
-      @connection.execute("ALTER TABLE #{TARGET} ALTER SORTKEY (cloudwatch_timestamp)")
       target = column_signature('historical_events')
     end
     raise 'historical_events columns differ from logs.events' unless source == target
@@ -239,6 +238,20 @@ class HistoricalEventsBackfill
     unless source.map { |column| column.fetch('column_name') }.sort == expected.sort
       raise 'logs.events columns differ from the live extractor mapping'
     end
+    ensure_sort_key! if @connection.adapter_name.downcase.include?('redshift')
+  end
+
+  def ensure_sort_key!
+    columns = @connection.exec_query(<<~SQL).to_a
+      SELECT column_name, sortkey FROM svv_redshift_columns
+      WHERE database_name = current_database()
+        AND schema_name = 'logs' AND table_name = 'historical_events'
+    SQL
+    raise 'Cannot inspect historical_events sort key' if columns.empty?
+    keys = columns.select { |column| column.fetch('sortkey').to_i != 0 }
+    return if keys.length == 1 && keys.first.fetch('column_name') == 'cloudwatch_timestamp' &&
+              keys.first.fetch('sortkey').to_i == 1
+    @connection.execute("ALTER TABLE #{TARGET} ALTER SORTKEY (cloudwatch_timestamp)")
   end
 
   def extracted_select
