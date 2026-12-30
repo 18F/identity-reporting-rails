@@ -1,6 +1,9 @@
 #!/usr/bin/env ruby
 # Manual companion to identity-devops/bin/data-warehouse/export-historical-events.py.
 require 'aws-sdk-s3'
+require 'aws-sdk-sts'
+require 'active_support'
+require 'active_support/time'
 require 'csv'
 require 'digest'
 require 'json'
@@ -15,14 +18,16 @@ class HistoricalEventsBackfill
   MAX_RECORD_BYTES = 4 * 1024 * 1024
   RECORD_START = /\A(\d{13}|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)?)[ \t]/
 
-  def initialize(s3:, connection:, bucket:, inventory:, iam_role:, replace_window: false,
-                 chunk_bytes: 64 * 1024 * 1024)
+  def initialize(inventory:, s3: nil, connection: nil, bucket: nil, iam_role: nil,
+                 replace_window: false, chunk_bytes: 64 * 1024 * 1024)
     @s3, @connection, @bucket, @inventory = s3, connection, bucket, inventory
     @iam_role, @replace_window, @chunk_bytes = iam_role, replace_window, chunk_bytes
     @counts = Hash.new(0)
     @manifest_entries = []
-    run = inventory.fetch('raw_prefix').split('/raw/').first
-    @run_prefix = "#{run}/prepared/#{SecureRandom.hex(16)}"
+    if inventory['raw_prefix']
+      run = inventory.fetch('raw_prefix').split('/raw/').first
+      @run_prefix = "#{run}/prepared/#{SecureRandom.hex(16)}"
+    end
   end
 
   def self.validate_inventory!(inventory, environment:, region:, source_account:)
@@ -73,7 +78,7 @@ class HistoricalEventsBackfill
   end
 
   def self.timestamp(value)
-    return Time.zone.at(Rational(value.to_i, 1000)).utc if /\A\d{13}\z/.match?(value)
+    return Time.find_zone!('UTC').at(Rational(value.to_i, 1000)).utc if /\A\d{13}\z/.match?(value)
     normalized = value.sub(' ', 'T')
     normalized += 'Z' unless /(?:Z|\+00:00)\z/.match?(normalized)
     Time.iso8601(normalized).utc
@@ -258,6 +263,11 @@ class HistoricalEventsBackfill
     SQL
     count = @connection.select_value('SELECT COUNT(*) FROM historical_raw').to_i
     raise 'COPY count differs from accepted record count' unless count == @counts[:accepted_records]
+    outside_window = @connection.select_value(<<~SQL).to_i
+      SELECT COUNT(*) FROM historical_raw
+      WHERE cloudwatch_timestamp IS NULL OR NOT (#{window_predicate})
+    SQL
+    raise 'Prepared records fall outside the requested window' if outside_window.positive?
     @connection.execute(<<~SQL)
       CREATE TEMP TABLE historical_extracted AS
       #{extracted_select} FROM historical_raw
@@ -265,8 +275,8 @@ class HistoricalEventsBackfill
   end
 
   def window_predicate(qualifier = '')
-    start_time = Time.zone.at(Rational(@inventory.fetch('start_ms'), 1000)).utc
-    end_time = Time.zone.at(Rational(@inventory.fetch('end_ms'), 1000)).utc
+    start_time = Time.find_zone!('UTC').at(Rational(@inventory.fetch('start_ms'), 1000)).utc
+    end_time = Time.find_zone!('UTC').at(Rational(@inventory.fetch('end_ms'), 1000)).utc
     column = "#{qualifier}cloudwatch_timestamp"
     "#{column} >= #{@connection.quote(start_time.iso8601(6))}::timestamp " \
       "AND #{column} < #{@connection.quote(end_time.iso8601(6))}::timestamp"
@@ -298,25 +308,70 @@ class HistoricalEventsBackfill
     log("committed table=#{TARGET} counts=#{@counts.to_json}")
   end
 
-  def run
+  def load_database(manifest, accepted_records)
     unless @connection.adapter_name.downcase.include?('redshift')
       raise 'Run this loader against Redshift'
     end
-    verify_replication!
-    manifest = prepare_files
-    ensure_target!
+    @counts[:accepted_records] = accepted_records
     stage(manifest)
+    ensure_target!
     replace_or_insert
   end
 
+  # Paste the printed call into the matching instance's Rails console. This path
+  # uses only the database connection; Redshift itself accesses S3 for COPY.
+  def self.load_prepared(environment:, region:, analytics_account:, manifest:, start_ms:, end_ms:,
+                         accepted_records:, iam_role: nil, replace_window: false)
+    validate_destination!(environment, region, analytics_account)
+    unless start_ms.is_a?(Integer) && end_ms.is_a?(Integer) && start_ms >= 0 && start_ms < end_ms &&
+           accepted_records.is_a?(Integer) && accepted_records.positive? &&
+           [true, false].include?(replace_window)
+      raise ArgumentError, 'Invalid prepared window, row count, or replay option'
+    end
+    bucket = import_bucket(environment, analytics_account, region)
+    prefix = "s3://#{bucket}/historical-backfill/#{environment}/#{start_ms}-#{end_ms}/"
+    pattern = %r{\A#{Regexp.escape(prefix)}[0-9a-f]{32}/prepared/[0-9a-f]{32}/manifest\.json\z}
+    unless manifest.is_a?(String) && pattern.match?(manifest)
+      raise ArgumentError, 'Manifest does not match destination and window'
+    end
+    role = copy_role(environment, analytics_account, iam_role)
+    unless Identity::Hostdata.env == environment && IdentityConfig.store.aws_region == region
+      raise 'Run on the analytics instance for the specified environment and region'
+    end
+    new(
+      inventory: { 'start_ms' => start_ms, 'end_ms' => end_ms },
+      connection: DataWarehouseApplicationRecord.connection,
+      iam_role: role, replace_window: replace_window
+    ).load_database(manifest, accepted_records)
+  end
+
+  def self.validate_destination!(environment, region, account)
+    unless /\A[a-z][a-z0-9-]*\z/.match?(environment) &&
+           /\A[a-z]{2}(?:-[a-z]+)+-\d\z/.match?(region) && /\A\d{12}\z/.match?(account)
+      raise ArgumentError, 'Invalid environment, region, or analytics account'
+    end
+  end
+
+  def self.import_bucket(environment, account, region)
+    "login-gov-redshift-import-#{environment}-#{account}-#{region}"
+  end
+
+  def self.copy_role(environment, account, override = nil)
+    role = override || "arn:aws:iam::#{account}:role/#{environment}-redshift-iam-role"
+    unless %r{\Aarn:aws:iam::#{account}:role/[\w+=,.@/-]+\z}.match?(role)
+      raise ArgumentError, 'Invalid COPY role for analytics account'
+    end
+    role
+  end
+
   def self.options(argv)
-    values = { replace_window: false, chunk_mib: 64 }
+    values = { chunk_mib: 64 }
     parser = OptionParser.new do |opts|
-      opts.banner = 'bundle exec rails runner scripts/load_historical_events.rb [options]'
+      opts.banner = 'bundle exec ruby scripts/load_historical_events.rb [options]'
+      opts.separator 'Prepares S3 files only; prints a Rails console call for the database load.'
       %w[environment region source-account analytics-account inventory-key iam-role].each do |name|
         opts.on("--#{name} VALUE") { |value| values[name.tr('-', '_').to_sym] = value }
       end
-      opts.on('--replace-window') { values[:replace_window] = true }
       opts.on('--chunk-mib N', Integer) { |value| values[:chunk_mib] = value }
       opts.on('--help') do
         puts opts
@@ -324,16 +379,17 @@ class HistoricalEventsBackfill
       end
     end
     parser.parse!(argv)
-    required = %i[environment region source_account analytics_account inventory_key iam_role]
+    required = %i[environment region inventory_key]
     unless required.all? { |key| values[key] }
       raise ArgumentError, 'Missing required options; use --help'
     end
     raise ArgumentError, 'Unexpected arguments' unless argv.empty?
-    role_pattern = %r{\Aarn:aws:iam::#{values[:analytics_account]}:role/[\w+=,.@/-]+\z}
+    valid_accounts = %i[source_account analytics_account].all? do |key|
+      values[key].nil? || /\A\d{12}\z/.match?(values[key])
+    end
     unless /\A[a-z][a-z0-9-]*\z/.match?(values[:environment]) &&
            /\A[a-z]{2}(?:-[a-z]+)+-\d\z/.match?(values[:region]) &&
-           %i[source_account analytics_account].all? { |key| /\A\d{12}\z/.match?(values[key]) } &&
-           role_pattern.match?(values[:iam_role]) &&
+           valid_accounts &&
            values[:inventory_key].start_with?('historical-backfill/') &&
            values[:chunk_mib].between?(1, 512)
       raise ArgumentError, 'Invalid source/destination arguments or chunk size'
@@ -343,26 +399,47 @@ class HistoricalEventsBackfill
 
   def self.main(argv)
     args = options(argv)
-    unless Identity::Hostdata.env == args[:environment] &&
-           IdentityConfig.store.aws_region == args[:region]
-      raise 'Run on the analytics instance for the specified environment and region'
+    client_options = {
+      region: args[:region], retry_limit: 4, http_open_timeout: 10, http_read_timeout: 60
+    }
+    account = Aws::STS::Client.new(**client_options).get_caller_identity.account
+    if args[:analytics_account] && args[:analytics_account] != account
+      raise 'Credentials do not match --analytics-account'
     end
-    s3 = Aws::S3::Client.new(
-      region: args[:region], retry_limit: 4, http_open_timeout: 10, http_read_timeout: 60,
-    )
-    bucket = "login-gov-redshift-import-#{args[:environment]}-" \
-             "#{args[:analytics_account]}-#{args[:region]}"
-    s3.head_bucket(bucket: bucket, expected_bucket_owner: args[:analytics_account])
+    validate_destination!(args[:environment], args[:region], account)
+    role = copy_role(args[:environment], account, args[:iam_role])
+    s3 = Aws::S3::Client.new(**client_options)
+    bucket = import_bucket(args[:environment], account, args[:region])
+    s3.head_bucket(bucket: bucket, expected_bucket_owner: account)
     inventory = JSON.parse(s3.get_object(bucket: bucket, key: args[:inventory_key]).body.read)
+    source_account = args[:source_account] || inventory.fetch('source_account')
+    raise 'Invalid inventory source account' unless /\A\d{12}\z/.match?(source_account)
     validate_inventory!(
       inventory,
-      environment: args[:environment], region: args[:region], source_account: args[:source_account],
+      environment: args[:environment], region: args[:region], source_account: source_account,
     )
-    new(
-      s3: s3, connection: DataWarehouseApplicationRecord.connection,
-      bucket: bucket, inventory: inventory, iam_role: args[:iam_role],
-      replace_window: args[:replace_window], chunk_bytes: args[:chunk_mib] * 1024 * 1024
-    ).run
+    preparer = new(
+      s3: s3, bucket: bucket, inventory: inventory, chunk_bytes: args[:chunk_mib] * 1024 * 1024,
+    )
+    preparer.verify_replication!
+    manifest = preparer.prepare_files
+    prepared = {
+      environment: args[:environment],
+      region: args[:region],
+      analytics_account: account,
+      manifest: manifest,
+      start_ms: inventory.fetch('start_ms'),
+      end_ms: inventory.fetch('end_ms'),
+      accepted_records: preparer.accepted_records,
+      iam_role: role,
+    }
+    puts 'Paste into the matching analytics Rails console after loading this class:'
+    puts "HistoricalEventsBackfill.load_prepared(**#{prepared.inspect})"
+    prepared
+  end
+
+  def accepted_records
+    @counts[:accepted_records]
   end
 end
 

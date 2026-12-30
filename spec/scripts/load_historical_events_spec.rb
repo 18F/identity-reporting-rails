@@ -150,6 +150,107 @@ RSpec.describe HistoricalEventsBackfill do
       expect { loader.stage('s3://example/manifest.json') }.
         to raise_error('COPY count differs from accepted record count')
     end
+
+    it 'rejects prepared rows outside the declared window before target writes' do
+      database = instance_double(ActiveRecord::ConnectionAdapters::PostgreSQLAdapter)
+      loader.instance_variable_set(:@connection, database)
+      loader.instance_variable_get(:@counts)[:accepted_records] = 2
+      allow(database).to receive(:execute)
+      allow(database).to receive(:quote) { |value| "'#{value}'" }
+      allow(database).to receive(:select_value).with('SELECT COUNT(*) FROM historical_raw').
+        and_return(2)
+      allow(database).to receive(:select_value).with(/cloudwatch_timestamp IS NULL/).and_return(1)
+      expect(loader).not_to receive(:ensure_target!)
+      expect { loader.stage('s3://example/manifest.json') }.
+        to raise_error('Prepared records fall outside the requested window')
+    end
+  end
+
+  describe 'separate preparation and database loading' do
+    let(:run_prefix) do
+      "historical-backfill/example/1704067200000-1704067201000/#{'a' * 32}"
+    end
+    let(:prepared) do
+      {
+        environment: 'example',
+        region: 'us-west-2',
+        analytics_account: '111111111111',
+        manifest: "s3://login-gov-redshift-import-example-111111111111-us-west-2/" \
+                  "#{run_prefix}/prepared/#{'b' * 32}/manifest.json",
+        start_ms: 1704067200000,
+        end_ms: 1704067201000,
+        accepted_records: 2,
+      }
+    end
+
+    it 'prepares files without a database connection or instance environment' do
+      source = StringIO.new
+      writer = Zlib::GzipWriter.new(source)
+      writer.write("1704067200123 {\"id\":\"first\"}\n")
+      writer.finish
+      raw_prefix = "#{run_prefix}/raw/task/"
+      complete_inventory = inventory.merge(
+        'version' => 1, 'environment' => 'example', 'region' => 'us-west-2',
+        'source_account' => '222222222222',
+        'source_bucket' => 'login-gov-analytics-export-example-222222222222-us-west-2',
+        'log_group' => 'example_/srv/idp/shared/log/events.log', 'raw_prefix' => raw_prefix,
+        'objects' => [{
+          'key' => "#{raw_prefix}idp-i-example/000.gz",
+          'size' => source.string.bytesize,
+          'etag' => '"example"',
+          'log_stream' => 'idp-i-example',
+        }]
+      )
+      sts = Aws::STS::Client.new(stub_responses: true)
+      sts.stub_responses(:get_caller_identity, account: '111111111111')
+      allow(Aws::STS::Client).to receive(:new).and_return(sts)
+      allow(Aws::S3::Client).to receive(:new).and_return(s3)
+      s3.stub_responses(:head_bucket, {})
+      s3.stub_responses(:head_object, content_length: source.string.bytesize, etag: '"example"')
+      s3.stub_responses(
+        :get_object, [{ body: JSON.generate(complete_inventory) }, { body: source.string }]
+      )
+      expect(DataWarehouseApplicationRecord).not_to receive(:connection)
+      expect(Identity::Hostdata).not_to receive(:env)
+      result = described_class.main(
+        ['--environment', 'example', '--region', 'us-west-2',
+         '--inventory-key', "#{run_prefix}/inventory.json"],
+      )
+      expect(result[:accepted_records]).to eq(1)
+      expect(result[:analytics_account]).to eq('111111111111')
+      expect(result[:iam_role]).to eq('arn:aws:iam::111111111111:role/example-redshift-iam-role')
+      expect(result[:manifest]).to include("#{run_prefix}/prepared/")
+    end
+
+    it 'loads via the database without constructing an AWS client' do
+      allow(Identity::Hostdata).to receive(:env).and_return('example')
+      allow(IdentityConfig.store).to receive(:aws_region).and_return('us-west-2')
+      database = double('Redshift connection', adapter_name: 'Redshift')
+      allow(DataWarehouseApplicationRecord).to receive(:connection).and_return(database)
+      expect(Aws::S3::Client).not_to receive(:new)
+      expect(Aws::STS::Client).not_to receive(:new)
+      allow(database).to receive(:quote) { |value| "'#{value}'" }
+      allow(database).to receive(:select_value).and_return(0)
+      allow(database).to receive(:select_value).with('SELECT COUNT(*) FROM historical_raw').
+        and_return(2)
+      expect(database).to receive(:execute).with(/CREATE TEMP TABLE historical_raw/).ordered
+      expect(database).to receive(:execute).with(/COPY historical_raw.*GZIP MANIFEST/m).ordered
+      expect(database).to receive(:execute).with(/CREATE TEMP TABLE historical_extracted/).ordered
+      # Stop at target schema validation: all prior statements use only SQL.
+      allow(database).to receive(:exec_query).and_return([])
+      expect { described_class.load_prepared(**prepared) }.
+        to raise_error('logs.events does not exist or is not visible')
+    end
+
+    it 'rejects a different bucket, window or invalid count before connecting' do
+      expect(DataWarehouseApplicationRecord).not_to receive(:connection)
+      expect { described_class.load_prepared(**prepared.merge(accepted_records: 0)) }.
+        to raise_error(ArgumentError, /row count/)
+      expect { described_class.load_prepared(**prepared.merge(start_ms: 1704067200001)) }.
+        to raise_error(ArgumentError, /Manifest/)
+      expect { described_class.load_prepared(**prepared.merge(analytics_account: '222222222222')) }.
+        to raise_error(ArgumentError, /Manifest/)
+    end
   end
 
   describe 'replication and compressed conversion' do
