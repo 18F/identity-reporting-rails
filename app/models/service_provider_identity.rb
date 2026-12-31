@@ -2,7 +2,7 @@
 
 # Joins Users to ServiceProviders
 class ServiceProviderIdentity < DataWarehouseApplicationRecord
-  self.table_name = 'idp.identities'
+  self.table_name = 'idp_core.identities'
 
   include NonNullUuid
 

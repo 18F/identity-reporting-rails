@@ -422,7 +422,7 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
           with(anything).and_call_original
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).and_return(issuer_mapping_data)
+          with(match(/FROM idp_core\.service_providers/)).and_return(issuer_mapping_data)
       end
 
       it 'returns correctly formatted mapping' do
@@ -439,7 +439,7 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
           { 'issuer' => issuer2, 'id' => '456' },
         ]
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).and_return(mapping_data_with_string_ids)
+          with(match(/FROM idp_core\.service_providers/)).and_return(mapping_data_with_string_ids)
 
         result = report.generate_issuer_mapping
         expect(result[issuer1][:id]).to eq(123)
@@ -450,12 +450,12 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
     context 'with empty mapping data' do
       before do
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).and_return([])
+          with(match(/FROM idp_core\.service_providers/)).and_return([])
       end
 
       it 'returns empty hash and logs warning' do
         expect(Rails.logger).to receive(:warn).with(
-          'No service providers found in idp.service_providers',
+          'No service providers found in idp_core.service_providers',
         )
         result = report.generate_issuer_mapping
         expect(result).to eq({})
@@ -465,12 +465,12 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
     context 'with duplicate issuers' do
       before do
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).and_return(duplicate_issuer_mapping_data)
+          with(match(/FROM idp_core\.service_providers/)).and_return(duplicate_issuer_mapping_data)
       end
 
       it 'keeps first ID and logs error for duplicates' do
         expect(Rails.logger).to receive(:error).with(
-          "Duplicate issuer found in idp.service_providers: #{issuer1}. Keeping first id.",
+          "Duplicate issuer found in idp_core.service_providers: #{issuer1}. Keeping first id.",
         )
         result = report.generate_issuer_mapping
         expect(result[issuer1][:id]).to eq(123) # First occurrence
@@ -481,7 +481,7 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
     context 'with invalid ID values' do
       before do
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).and_return(invalid_id_mapping_data)
+          with(match(/FROM idp_core\.service_providers/)).and_return(invalid_id_mapping_data)
       end
 
       it 'skips rows with invalid IDs and logs errors' do
@@ -501,7 +501,7 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
     context 'when database query fails' do
       before do
         allow(DataWarehouseApplicationRecord.connection).to receive(:execute).
-          with(match(/FROM idp\.service_providers/)).
+          with(match(/FROM idp_core\.service_providers/)).
           and_raise(StandardError.new('Database connection failed'))
       end
 

@@ -120,7 +120,7 @@ module Reporting
     def issuer_mapping_query
       <<~SQL
         SELECT issuer, id
-        FROM idp.service_providers
+        FROM idp_core.service_providers
         WHERE issuer IS NOT NULL
           AND TRIM(issuer) <> ''
           AND id IS NOT NULL
@@ -130,7 +130,7 @@ module Reporting
 
     def format_issuer_mapping(raw_data)
       if raw_data.empty?
-        Rails.logger.warn 'No service providers found in idp.service_providers'
+        Rails.logger.warn 'No service providers found in idp_core.service_providers'
         return {}
       end
 
@@ -140,7 +140,7 @@ module Reporting
         id = row['id']
 
         if result.key?(issuer)
-          Rails.logger.error "Duplicate issuer found in idp.service_providers: #{issuer}."\
+          Rails.logger.error "Duplicate issuer found in idp_core.service_providers: #{issuer}."\
                              " Keeping first id."
           next
         end

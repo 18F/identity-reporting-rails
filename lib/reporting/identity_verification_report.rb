@@ -344,7 +344,7 @@ module Reporting
     def verified_user_count_query
       <<~SQL
         SELECT COUNT(*)
-        FROM idp.profiles
+        FROM idp_core.profiles
         WHERE active = TRUE
           AND verified_at <= #{connection.quote(time_range.end.end_of_day)}
       SQL

@@ -1,5 +1,5 @@
 class Agency < DataWarehouseApplicationRecord
-  self.table_name = 'idp.agencies'
+  self.table_name = 'idp_core.agencies'
   self.primary_key = 'id'
 
   # rubocop:disable Rails/HasManyOrHasOneDependent

@@ -1,5 +1,5 @@
 class Profile < DataWarehouseApplicationRecord
-  self.table_name = 'idp.profiles'
+  self.table_name = 'idp_core.profiles'
 
   belongs_to :user
 

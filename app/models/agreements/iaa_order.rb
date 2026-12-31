@@ -1,5 +1,5 @@
 class Agreements::IaaOrder < DataWarehouseApplicationRecord
-  self.table_name = 'idp.iaa_orders'
+  self.table_name = 'idp_core.iaa_orders'
   self.primary_key = 'id'
 
   belongs_to :iaa_gtc

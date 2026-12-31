@@ -1,5 +1,5 @@
 class Agreements::IaaGtc < DataWarehouseApplicationRecord
-  self.table_name = 'idp.iaa_gtcs'
+  self.table_name = 'idp_core.iaa_gtcs'
   self.primary_key = 'id'
 
   belongs_to :partner_account

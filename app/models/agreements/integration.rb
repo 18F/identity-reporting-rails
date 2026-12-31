@@ -1,5 +1,5 @@
 class Agreements::Integration < DataWarehouseApplicationRecord
-  self.table_name = 'idp.integrations'
+  self.table_name = 'idp_core.integrations'
   self.primary_key = 'id'
 
   belongs_to :partner_account

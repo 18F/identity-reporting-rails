@@ -1,5 +1,5 @@
 class Agreements::PartnerAccount < DataWarehouseApplicationRecord
-  self.table_name = 'idp.partner_accounts'
+  self.table_name = 'idp_core.partner_accounts'
   self.primary_key = 'id'
   belongs_to :agency
   belongs_to :partner_account_status, class_name: 'Agreements::PartnerAccountStatus'

@@ -71,7 +71,7 @@ RSpec.describe Reporting::IssuerStringToSpIdHelper do
 
       it 'returns empty hash and logs warning' do
         expect(Rails.logger).to receive(:warn).with(
-          'No service providers found in idp.service_providers',
+          'No service providers found in idp_core.service_providers',
         )
 
         result = helper.get_issuer_sp_mapping
@@ -96,7 +96,7 @@ RSpec.describe Reporting::IssuerStringToSpIdHelper do
 
       it 'keeps first ID and logs error' do
         expect(Rails.logger).to receive(:error).with(
-          'Duplicate issuer found in idp.service_providers: '\
+          'Duplicate issuer found in idp_core.service_providers: '\
           'urn:gov:gsa:duplicate. Keeping first id.',
         )
 
@@ -209,7 +209,7 @@ RSpec.describe Reporting::IssuerStringToSpIdHelper do
     it 'generates correct SQL query' do
       expected_query = <<~SQL
         SELECT issuer, id
-        FROM idp.service_providers
+        FROM idp_core.service_providers
         WHERE issuer IS NOT NULL
           AND TRIM(issuer) <> ''
           AND id IS NOT NULL

@@ -1,5 +1,5 @@
 class ServiceProvider < DataWarehouseApplicationRecord
-  self.table_name = 'idp.service_providers'
+  self.table_name = 'idp_core.service_providers'
   self.primary_key = 'id'
   belongs_to :agency
   # rubocop:disable Rails/HasManyOrHasOneDependent

@@ -15,26 +15,26 @@ module Reports
     def build_csv
       sql = <<~SQL
         SELECT
-            idp.iaa_orders.start_date,
-            idp.iaa_orders.end_date,
-            idp.iaa_orders.order_number,
-            idp.iaa_gtcs.gtc_number AS gtc_number,
+            idp_core.iaa_orders.start_date,
+            idp_core.iaa_orders.end_date,
+            idp_core.iaa_orders.order_number,
+            idp_core.iaa_gtcs.gtc_number AS gtc_number,
             upgrade.issuer AS issuer,
-            idp.service_providers.friendly_name AS friendly_name,
+            idp_core.service_providers.friendly_name AS friendly_name,
             DATE_TRUNC('month', upgrade.upgraded_at) AS year_month,
             COUNT(DISTINCT upgrade.user_id) AS user_count
-        FROM idp.iaa_orders
-        INNER JOIN idp.integration_usages iu ON iu.iaa_order_id = idp.iaa_orders.id
-        INNER JOIN idp.integrations ON idp.integrations.id = iu.integration_id
-        INNER JOIN idp.iaa_gtcs ON idp.iaa_gtcs.id = idp.iaa_orders.iaa_gtc_id
-        INNER JOIN idp.service_providers ON idp.service_providers.issuer = idp.integrations.issuer
+        FROM idp_core.iaa_orders
+        INNER JOIN idp_core.integration_usages iu ON iu.iaa_order_id = idp_core.iaa_orders.id
+        INNER JOIN idp_core.integrations ON idp_core.integrations.id = iu.integration_id
+        INNER JOIN idp_core.iaa_gtcs ON idp_core.iaa_gtcs.id = idp_core.iaa_orders.iaa_gtc_id
+        INNER JOIN idp_core.service_providers ON idp_core.service_providers.issuer = idp_core.integrations.issuer
         INNER JOIN (
           SELECT DISTINCT ON (user_id) *
-          FROM idp.sp_upgraded_biometric_profiles
-        ) upgrade ON upgrade.issuer = idp.integrations.issuer
-        WHERE upgrade.upgraded_at BETWEEN idp.iaa_orders.start_date AND idp.iaa_orders.end_date
-        GROUP BY idp.iaa_orders.id, upgrade.issuer, year_month, idp.iaa_gtcs.gtc_number, idp.service_providers.friendly_name
-        ORDER BY idp.iaa_orders.id, year_month
+          FROM idp_core.sp_upgraded_biometric_profiles
+        ) upgrade ON upgrade.issuer = idp_core.integrations.issuer
+        WHERE upgrade.upgraded_at BETWEEN idp_core.iaa_orders.start_date AND idp_core.iaa_orders.end_date
+        GROUP BY idp_core.iaa_orders.id, upgrade.issuer, year_month, idp_core.iaa_gtcs.gtc_number, idp_core.service_providers.friendly_name
+        ORDER BY idp_core.iaa_orders.id, year_month
       SQL
 
       results = transaction_with_timeout do

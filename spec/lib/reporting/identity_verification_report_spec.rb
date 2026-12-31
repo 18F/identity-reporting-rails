@@ -423,9 +423,9 @@ RSpec.describe Reporting::IdentityVerificationReport do
       expect(report.verified_user_count).to eq(42)
     end
 
-    it 'queries idp.profiles filtering on active and verified_at' do
+    it 'queries idp_core.profiles filtering on active and verified_at' do
       expect(connection).to receive(:select_value) do |sql|
-        expect(sql).to include('FROM idp.profiles')
+        expect(sql).to include('FROM idp_core.profiles')
         expect(sql).to include('active = TRUE')
         expect(sql).to include('verified_at <=')
         1
