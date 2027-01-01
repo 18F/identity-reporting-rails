@@ -248,6 +248,32 @@ RSpec.describe Reporting::DemographicsMetricsReport do
     end
   end
 
+  describe 'ages for a reporting period in an earlier year' do
+    # The quarterly job runs on the 1st of the month, so the Q4 report is built in January.
+    let(:time_range) { Date.new(2026, 11, 15).in_time_zone('UTC').all_quarter }
+
+    before do
+      connection = double('connection')
+      allow(DataWarehouseApplicationRecord).to receive(:connection).and_return(connection)
+      allow(connection).to receive(:adapter_name).and_return('PostgreSQL')
+      allow(connection).to receive(:quote) { |str| "'#{str}'" }
+      allow(connection).to receive(:exec_query).
+        with(anything, 'DemographicsMetricsReport', anything).
+        and_return(
+          [
+            { 'user_id' => 'user1', 'birth_year' => 1997, 'state' => 'MD' },
+            { 'user_id' => 'user2', 'birth_year' => 2007, 'state' => 'MD' },
+          ],
+        )
+    end
+
+    it 'computes ages in the year of the reporting period' do
+      travel_to(Time.zone.parse('2027-01-01 06:00:00 UTC')) do
+        expect(report.send(:age_bins)).to eq('10-19' => 1, '20-29' => 1)
+      end
+    end
+  end
+
   describe 'empty data handling' do
     before do
       connection = double('connection')

@@ -122,7 +122,8 @@ module Reporting
 
     # Ruby processing: Group by age ranges and count
     def age_bins
-      current_year = Date.current.year
+      # Ages in the reporting period, not when the report runs: the Q4 report is built in January
+      report_year = time_range.end.year
       bins = Hash.new(0)
       invalid_ages = 0
       nil_birth_years = 0
@@ -135,7 +136,7 @@ module Reporting
           next
         end
 
-        age = current_year - birth_year
+        age = report_year - birth_year
         if age < 0 || age > 140
           invalid_ages += 1
           next
