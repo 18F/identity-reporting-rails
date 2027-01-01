@@ -79,13 +79,21 @@ class RedshiftPasswordRotator
 
     new_password = generate_password
 
-    execute_query(
-      "ALTER USER #{user_name} PASSWORD #{md5_password(new_password, user_name)};",
-    )
+    set_password(user_name, new_password)
 
-    store_password_secret(secret_id, existing_secret.merge('password' => new_password))
+    begin
+      store_password_secret(secret_id, existing_secret.merge('password' => new_password))
+    rescue StandardError
+      # Put the old password back, so the user can still sign in with the one in the secret
+      set_password(user_name, existing_secret['password']) if existing_secret['password'].present?
+      raise
+    end
 
     Rails.logger.info("Successfully rotated password for #{user_name}")
+  end
+
+  def set_password(user_name, password)
+    execute_query("ALTER USER #{user_name} PASSWORD #{md5_password(password, user_name)};")
   end
 
   def fetch_secret(secret_id)

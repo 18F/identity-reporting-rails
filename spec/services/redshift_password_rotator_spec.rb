@@ -171,6 +171,40 @@ RSpec.describe RedshiftPasswordRotator do
       end.to raise_error(Aws::SecretsManager::Errors::ResourceNotFoundException)
     end
 
+    context 'when the new password can not be saved in the secret' do
+      let(:save_error) { Aws::SecretsManager::Errors::AccessDeniedException.new(nil, 'denied') }
+
+      before do
+        allow(rotator).to receive(:user_exists?).with('rails_worker').and_return(true)
+        allow(rotator).to receive(:store_password_secret).and_raise(save_error)
+        allow(mock_connection).to receive(:execute)
+      end
+
+      it 'puts the password from the secret back in Redshift, then raises' do
+        allow(rotator).to receive(:fetch_secret).with(secret_id).
+          and_return('host' => 'db.example', 'password' => 'old-pw')
+        new_hash = "'md5#{Digest::MD5.hexdigest('generated-pw' + 'rails_worker')}'"
+        old_hash = "'md5#{Digest::MD5.hexdigest('old-pw' + 'rails_worker')}'"
+
+        expect do
+          rotator.send(:rotate_user_password, 'rails_worker', secret_id)
+        end.to raise_error(save_error)
+
+        expect(mock_connection).to have_received(:execute).
+          with("ALTER USER rails_worker PASSWORD #{new_hash};").ordered
+        expect(mock_connection).to have_received(:execute).
+          with("ALTER USER rails_worker PASSWORD #{old_hash};").ordered
+      end
+
+      it 'raises without another change when the secret had no password' do
+        expect do
+          rotator.send(:rotate_user_password, 'rails_worker', secret_id)
+        end.to raise_error(save_error)
+
+        expect(mock_connection).to have_received(:execute).with(/ALTER USER/).once
+      end
+    end
+
     it 'skips users that do not exist in Redshift' do
       allow(rotator).to receive(:user_exists?).with('rails_worker').and_return(false)
 
