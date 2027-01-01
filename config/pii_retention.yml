@@ -7,8 +7,8 @@ retention_days: 366
 schemas:
   fraudops:
     included_tables:
-      - encrypted_events
-      - decrypted_events
+      - frd_encrypted_events
+      - frd_events
     excluded_tables: []
     # Optional: specify timestamp column for tables without updated_at or created_at
     # timestamp_columns:

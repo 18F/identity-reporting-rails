@@ -542,6 +542,31 @@ RSpec.describe PiiRetentionEnforcementJob, type: :job do
     end
   end
 
+  describe 'with the configured tables' do
+    let(:connection) { DataWarehouseApplicationRecord.connection }
+
+    before do
+      allow(job).to receive(:connection).and_call_original
+      allow(job).to receive(:config).and_call_original
+      allow(DataWarehouseApplicationRecord).to receive(:connection).and_call_original
+
+      connection.execute(<<~SQL)
+        INSERT INTO fraudops.frd_encrypted_events (event_key, dw_created_at) VALUES
+          ('old', CURRENT_DATE - 400), ('new', CURRENT_DATE - 10);
+        INSERT INTO fraudops.frd_events (event_key, dw_created_at) VALUES
+          ('old', CURRENT_DATE - 400), ('new', CURRENT_DATE - 10);
+      SQL
+    end
+
+    it 'deletes expired rows from the fraudops event tables' do
+      job.perform
+
+      %w[frd_encrypted_events frd_events].each do |table|
+        expect(connection.select_values("SELECT event_key FROM fraudops.#{table}")).to eq(['new'])
+      end
+    end
+  end
+
   describe '#job_enabled?' do
     it 'returns value from IdentityConfig.store.fraud_ops_tracker_enabled' do
       allow(IdentityConfig.store).to receive(:fraud_ops_tracker_enabled).and_return(true)
