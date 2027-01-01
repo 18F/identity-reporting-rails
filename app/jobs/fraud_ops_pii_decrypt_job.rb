@@ -15,13 +15,18 @@ class FraudOpsPiiDecryptJob < ApplicationJob
     Rails.logger.info(log_format('Job started', batch_size: batch_size))
 
     total_processed = 0
+    last_event_key = nil
     loop do
-      encrypted_events = fetch_encrypted_events(limit: batch_size)
+      encrypted_events = fetch_encrypted_events(limit: batch_size, after: last_event_key)
       break if encrypted_events.empty?
 
       processed_this_batch = process_encrypted_events_bulk(encrypted_events)
       total_processed += processed_this_batch
       break if encrypted_events.size < batch_size # no more remaining
+
+      # Events that failed to decrypt stay unprocessed, so continue after this
+      # batch instead of fetching the same events again.
+      last_event_key = encrypted_events.last['event_key']
     end
 
     Rails.logger.info(
@@ -39,15 +44,17 @@ class FraudOpsPiiDecryptJob < ApplicationJob
 
   private
 
-  def fetch_encrypted_events(limit:)
+  def fetch_encrypted_events(limit:, after: nil)
     query = <<~SQL.squish
       SELECT event_key, message
       FROM fraudops.frd_encrypted_events
       WHERE dw_processed_at IS NULL
+      #{'AND event_key > ?' if after}
       ORDER BY event_key
       LIMIT ?
     SQL
-    sanitized_query = ActiveRecord::Base.send(:sanitize_sql_array, [query, limit])
+    values = after ? [after, limit] : [limit]
+    sanitized_query = ActiveRecord::Base.send(:sanitize_sql_array, [query, *values])
     connection.execute(sanitized_query).to_a
   end
 

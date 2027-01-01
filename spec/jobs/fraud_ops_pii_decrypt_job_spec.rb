@@ -92,9 +92,8 @@ RSpec.describe FraudOpsPiiDecryptJob, type: :job do
 
       it 'processes in batches until no events remain' do
         # The loop breaks after first batch because encrypted_events.size (2) < batch_size (1000)
-        expect(job).to receive(:fetch_encrypted_events).with(limit: batch_size).and_return(
-          encrypted_events,
-        )
+        expect(job).to receive(:fetch_encrypted_events).
+          with(limit: batch_size, after: nil).and_return(encrypted_events)
         expect(job).to receive(:process_encrypted_events_bulk).once
 
         job.perform
@@ -103,7 +102,7 @@ RSpec.describe FraudOpsPiiDecryptJob, type: :job do
       it 'accepts custom batch_size parameter' do
         custom_batch_size = 500
         expect(job).to receive(:fetch_encrypted_events).
-          with(limit: custom_batch_size).and_return([])
+          with(limit: custom_batch_size, after: nil).and_return([])
 
         job.perform(batch_size: custom_batch_size)
       end
@@ -121,11 +120,62 @@ RSpec.describe FraudOpsPiiDecryptJob, type: :job do
 
       it 'continues processing until batch is incomplete' do
         # The loop breaks after partial_batch because partial_batch.size (1) < batch_size (1000)
-        expect(job).to receive(:fetch_encrypted_events).with(limit: batch_size).
-          and_return(full_batch, partial_batch)
+        expect(job).to receive(:fetch_encrypted_events).
+          with(limit: batch_size, after: nil).ordered.and_return(full_batch)
+        expect(job).to receive(:fetch_encrypted_events).
+          with(limit: batch_size, after: 'event_1').ordered.and_return(partial_batch)
         expect(job).to receive(:process_encrypted_events_bulk).twice
 
         job.perform
+      end
+    end
+
+    context 'when a full batch of events cannot be decrypted' do
+      let(:connection) { DataWarehouseApplicationRecord.connection }
+      let(:good_message) { JWE.encrypt(sample_event_data.to_json, private_key.public_key) }
+      let(:fetch_limit) { 10 }
+
+      before do
+        allow(job).to receive(:connection).and_call_original
+        allow(DataWarehouseApplicationRecord).to receive(:connection).and_call_original
+        allow(DataWarehouseApplicationRecord).to receive(:transaction).and_call_original
+        allow(Rails.logger).to receive(:info)
+        allow(Rails.logger).to receive(:error)
+
+        rows = [
+          ['event_1', 'not-a-jwe'],
+          ['event_2', 'not-a-jwe'],
+          ['event_3', good_message],
+        ]
+        rows.each do |event_key, message|
+          connection.execute(
+            ActiveRecord::Base.send(
+              :sanitize_sql_array,
+              [
+                'INSERT INTO fraudops.frd_encrypted_events (event_key, message) VALUES (?, ?)',
+                event_key, message
+              ],
+            ),
+          )
+        end
+
+        fetches = 0
+        allow(job).to receive(:fetch_encrypted_events).and_wrap_original do |original, **kwargs|
+          fetches += 1
+          raise 'fetched the same events again' if fetches > fetch_limit
+          original.call(**kwargs)
+        end
+      end
+
+      it 'moves past them and processes the later events' do
+        job.perform(batch_size: 2)
+
+        processed = connection.select_rows(
+          'SELECT event_key FROM fraudops.frd_encrypted_events ' \
+          'WHERE dw_processed_at IS NOT NULL ORDER BY event_key',
+        ).flatten
+        expect(processed).to eq(['event_3'])
+        expect(connection.select_value('SELECT COUNT(*) FROM fraudops.frd_events')).to eq(1)
       end
     end
 
@@ -173,6 +223,14 @@ RSpec.describe FraudOpsPiiDecryptJob, type: :job do
 
       allow(mock_connection).to receive(:execute).and_return(query_result)
       job.send(:fetch_encrypted_events, limit: limit)
+    end
+
+    it 'fetches only events after the given event key' do
+      expect(mock_connection).to receive(:execute).
+        with(a_string_matching(/AND event_key > 'event_2' ORDER BY event_key LIMIT 1000/)).
+        and_return(query_result)
+
+      job.send(:fetch_encrypted_events, limit: limit, after: 'event_2')
     end
   end
 
