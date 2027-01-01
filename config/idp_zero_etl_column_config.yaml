@@ -1,5 +1,7 @@
 ---
 exclude_columns:
+  account_recovery_requests:
+    - token_fingerprint
   account_reset_requests:
     - request_token
     - granted_token
@@ -8,6 +10,10 @@ exclude_columns:
     - name
   backup_code_configurations:
     - code_salt
+  document_artifacts:
+    - encrypted_encryption_key
+  document_metadata:
+    - encrypted_document_data
   email_addresses:
     - confirmation_token
     - encrypted_email
@@ -19,6 +25,10 @@ exclude_columns:
     - access_token
     - code_challenge
     - rails_session_id
+  in_person_enrollments:
+    - selected_location_details
+  notification_phone_configurations:
+    - encrypted_phone
   phone_configurations:
     - encrypted_phone
   phone_number_opt_outs:
@@ -35,6 +45,8 @@ exclude_columns:
     - encrypted_pii_recovery_multi_region
   service_providers:
     - block_encryption
+  site_keys:
+    - encrypted_private_key
   user_proofing_events:
     - encrypted_events
     - cost
