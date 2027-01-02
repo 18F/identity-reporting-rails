@@ -141,7 +141,7 @@ the everyday drivers:
   `worker` = `good_job start`).
 - `make test` — Full RSpec suite (`RAILS_ENV=test`, `bundle exec rspec`).
 - `make fast_test` — RSpec without the accessibility specs.
-- `make lint` / `make lintfix` — Run linters / auto-fix rubocop + normalize YAML.
+- `make lint` / `make lintfix` — Run linters / auto-fix RuboCop offenses.
 - **Run `make check` (lint then test) before pushing** — the pre-push gate.
 
 Scheduled jobs are **GoodJob cron**, defined in
