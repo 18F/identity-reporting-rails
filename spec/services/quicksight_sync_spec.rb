@@ -532,5 +532,46 @@ RSpec.describe QuicksightSync do
         expect { sync.sync }.to raise_error(/QuickSight sync failed for 1 user/)
       end
     end
+
+    context 'when a new user cannot be added to their group' do
+      let(:throttled) { Aws::QuickSight::Errors::ThrottlingException.new(nil, 'Rate exceeded') }
+      let(:new_user) { qs_user(user_name: 'DWUser/john.doe', email: 'john.doe@gsa.gov') }
+
+      before do
+        allow(sync).to receive(:users_yaml).and_return(
+          'john.doe' => { 'aws_groups' => ['dwuser'] },
+        )
+        stub_list_users([])
+        allow(quicksight_client).to receive(:register_user) { stub_list_users([new_user]) }
+        allow(quicksight_client).to receive(:delete_user) { stub_list_users([]) }
+      end
+
+      it 'creates the user again on the next sync' do
+        results = [-> { raise throttled }, -> {}]
+        expect(quicksight_client).to receive(:create_group_membership).twice { results.shift.call }
+
+        expect { sync.sync }.to raise_error(%r{DWUser/john.doe: Rate exceeded})
+        expect { sync.sync }.to_not raise_error
+      end
+
+      it 'creates the user again after a network error' do
+        network_error = Seahorse::Client::NetworkingError.new(Net::ReadTimeout.new)
+        results = [-> { raise network_error }, -> {}]
+        expect(quicksight_client).to receive(:create_group_membership).twice { results.shift.call }
+
+        expect { sync.sync }.to raise_error(Seahorse::Client::NetworkingError)
+        expect { sync.sync }.to_not raise_error
+      end
+
+      it 'reports why the group failed, even if deleting the user fails too' do
+        allow(quicksight_client).to receive(:create_group_membership).and_raise(throttled)
+        allow(quicksight_client).to receive(:delete_user).and_raise(
+          Aws::QuickSight::Errors::ServiceError.new(nil, 'boom'),
+        )
+
+        expect(Rails.logger).to receive(:error).with(/failed to delete user.*boom/)
+        expect { sync.sync }.to raise_error(%r{DWUser/john.doe: Rate exceeded})
+      end
+    end
   end
 end

@@ -200,6 +200,11 @@ class QuicksightSync
       aws_account_id: aws_account_id,
       namespace: NAMESPACE,
     )
+  rescue Aws::QuickSight::Errors::ServiceError, Seahorse::Client::NetworkingError
+    # The next sync only creates users who don't exist yet. Without this, the user would stay
+    # without a group.
+    with_error_capture(qs_username, 'delete') { delete_quicksight_user(qs_username) }
+    raise
   end
 
   def delete_quicksight_user(username)
