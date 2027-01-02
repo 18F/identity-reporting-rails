@@ -125,6 +125,12 @@ else
         cron: cron_3rd_of_month_6am,
         args: -> { [4.days.ago, 'v1'] },
       },
+      # Monthly numbers for Team Data's sheets. Runs on the 3rd because marts data can lag by 2 days
+      monthly_manual_metrics_report: {
+        class: 'Reports::MonthlyManualMetricsReport',
+        cron: cron_3rd_of_month_6am,
+        args: -> { [Time.zone.today.prev_month] },
+      },
       # Idv Legacy Conversion Supplement Report to S3
       idv_legacy_conversion_supplement_report: {
         class: 'Reports::IdvLegacyConversionSupplementReport',
