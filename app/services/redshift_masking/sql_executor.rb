@@ -3,6 +3,8 @@
 module RedshiftMasking
   # Executes SQL commands for creating masking policies and applying policy attachment corrections
   class SqlExecutor
+    class CorrectionError < StandardError; end
+
     # Use string keys to avoid Zeitwerk autoloading order issues
     POLICY_USING_CLAUSES = {
       'masked' => "('XXXX'::%<type>s)",
@@ -44,12 +46,19 @@ module RedshiftMasking
 
       return Rails.logger.info('no changes needed') if (to_detach + to_attach).empty?
 
-      to_detach.each do |p|
+      detach_errors = to_detach.map do |p|
         execute_correction(detach_sql(p), "Detaching #{p.policy_name} from #{p.grantee}")
       end
-      to_attach.each do |p|
+      attach_errors = to_attach.map do |p|
         execute_correction(attach_sql(p), "Attaching #{p.policy_name} to #{p.grantee}")
       end
+
+      # Try every correction first, then fail the job so the drift is noticed.
+      errors = (detach_errors + attach_errors).compact
+      return if errors.empty?
+
+      raise CorrectionError,
+            "#{errors.size} masking policy correction(s) failed:\n#{errors.join("\n")}"
     end
 
     private
@@ -66,12 +75,15 @@ module RedshiftMasking
       )
     end
 
+    # Returns nil when the correction applied, or what went wrong.
     def execute_correction(sql, description)
       Rails.logger.info(description)
       connection.execute(sql)
+      nil
     rescue ActiveRecord::StatementInvalid => e
       Rails.logger.warn("Failed to apply correction: #{e.message}")
       Rails.logger.debug { "Failed SQL: #{sql}" }
+      "#{description}: #{e.message}"
     end
 
     def detach_sql(policy)
