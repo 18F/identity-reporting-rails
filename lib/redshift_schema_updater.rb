@@ -505,10 +505,14 @@ class RedshiftSchemaUpdater
 
   def update_column_data_type(table_name, column_name, new_data_type, keyword_options)
     old_column_name = "#{column_name}_copy"
-    rename_column(table_name, column_name, old_column_name)
-    add_column(table_name, column_name, new_data_type, keyword_options)
-    backfill_column(table_name, old_column_name, column_name, new_data_type)
-    remove_column(table_name, old_column_name)
+    # All or nothing: if the backfill failed after the rename, the next run would
+    # drop the renamed column, and its data, because it is not in the YAML config.
+    DataWarehouseApplicationRecord.transaction do
+      rename_column(table_name, column_name, old_column_name)
+      add_column(table_name, column_name, new_data_type, keyword_options)
+      backfill_column(table_name, old_column_name, column_name, new_data_type)
+      remove_column(table_name, old_column_name)
+    end
   end
 
   def rename_column(table_name, old_column_name, new_column_name)

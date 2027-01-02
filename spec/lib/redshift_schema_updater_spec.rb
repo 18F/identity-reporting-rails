@@ -206,6 +206,20 @@ RSpec.describe RedshiftSchemaUpdater do
         )
         expect(results.values).to eq([[1, 999]])
       end
+
+      it 'keeps the column and its data when the backfill fails' do
+        allow(redshift_schema_updater).to receive(:backfill_column).
+          and_raise(ActiveRecord::StatementInvalid, 'backfill failed')
+
+        expect { redshift_schema_updater.update_schema_from_yaml(file_path2) }.
+          to raise_error(ActiveRecord::StatementInvalid)
+
+        connection = DataWarehouseApplicationRecord.connection
+        expect(connection.columns(users_table).map(&:name)).
+          not_to include('some_numeric_column_copy')
+        expect(connection.select_value("SELECT some_numeric_column FROM #{users_table}")).
+          to eq(999)
+      end
     end
 
     context 'when a string column has their limit value updated in yaml file,' do
