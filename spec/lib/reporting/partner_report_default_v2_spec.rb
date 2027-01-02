@@ -399,6 +399,15 @@ RSpec.describe Reporting::PartnerReportDefaultV2 do
         result = report.generate_reports
         expect(result[issuer1]).to be_nil
       end
+
+      it 'keeps the issuer nil when it has more than two rows' do
+        allow(DataWarehouseApplicationRecord.connection).to receive(:execute).and_return(
+          [complete_row_data, duplicate_row_data, duplicate_row_data],
+        )
+
+        result = report.generate_reports
+        expect(result).to include(issuer1 => nil)
+      end
     end
 
     context 'with empty results' do

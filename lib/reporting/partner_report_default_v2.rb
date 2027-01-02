@@ -152,7 +152,7 @@ module Reporting
         issuer = row['issuer']
 
         # With single date approach, no duplicates should be possible
-        if results[issuer]
+        if results.key?(issuer)
           duplicate_issuers << issuer
           Rails.logger.error "Duplicate data detected for #{issuer} - setting to"\
                              " nil for failed data integrity assumptions."
