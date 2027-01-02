@@ -9,7 +9,7 @@ RSpec.describe EnvIrbPrompt do
   let(:hostname) { '' }
 
   before do
-    allow(File).to receive(:directory?).with('/srv/idp/releases/').and_return(on_deployed_box)
+    allow(File).to receive(:directory?).with('/srv/reporting/').and_return(on_deployed_box)
     allow(Socket).to receive(:gethostname).and_return(hostname)
   end
 

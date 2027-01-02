@@ -19,7 +19,7 @@ class EnvIrbPrompt
 
   def on_deployed_box?
     return @on_deployed_box if defined?(@on_deployed_box)
-    @on_deployed_box = File.directory?('/srv/idp/releases/')
+    @on_deployed_box = File.directory?('/srv/reporting/')
   end
 
   def env
