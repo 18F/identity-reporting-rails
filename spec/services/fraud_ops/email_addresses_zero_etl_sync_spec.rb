@@ -124,17 +124,17 @@ RSpec.describe FraudOps::EmailAddressesZeroEtlSync do
 
       it 'reads the window from config so each environment can override it' do
         allow(IdentityConfig.store).
-          to receive(:idp_zero_etl_email_addresses_lookback_minutes).and_return(60)
+          to receive(:idp_zero_etl_email_addresses_lookback_minutes).and_return(90)
 
-        expect(staging_load_cutoff).to include(60.minutes.ago.utc.to_s)
+        expect(staging_load_cutoff).to include(90.minutes.ago.utc.to_s)
       end
 
       it 'falls back to the default when config is unset' do
         allow(IdentityConfig.store).
           to receive(:idp_zero_etl_email_addresses_lookback_minutes).and_return(nil)
 
-        expect(described_class::DEFAULT_LOOKBACK_MINUTES).to eq(15)
-        expect(staging_load_cutoff).to include(15.minutes.ago.utc.to_s)
+        expect(described_class::DEFAULT_LOOKBACK_MINUTES).to eq(60)
+        expect(staging_load_cutoff).to include(60.minutes.ago.utc.to_s)
       end
 
       it 'returns the cutoff and lookback it used' do

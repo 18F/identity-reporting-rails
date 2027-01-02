@@ -8,7 +8,9 @@ module FraudOps
     STAGING_TABLE = 'frd_email_addresses_zetl_staging'
     SOURCE_TABLE = "#{IdentityConfig.store.redshift_database_zero_etl_name}.public.email_addresses"
     MERGE_KEY = 'id'
-    DEFAULT_LOOKBACK_MINUTES = 15
+    # Longer than the 15 minutes between runs, so a late or failed run does not
+    # leave a gap. Rows seen twice are merged on id.
+    DEFAULT_LOOKBACK_MINUTES = 60
 
     def sync
       unless target_table_exists?
