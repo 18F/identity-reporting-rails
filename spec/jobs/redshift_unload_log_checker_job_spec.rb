@@ -40,6 +40,53 @@ RSpec.describe RedshiftUnloadLogCheckerJob, type: :job do
       end
     end
 
+    context 'when an unload ran for longer than five minutes' do
+      before do
+        FactoryBot.create(
+          :stl_unload_log, line_count: 150, query: 1, start_time: 1.hour.ago, end_time: 1.minute.ago
+        )
+      end
+
+      it 'is found when it ends' do
+        described_class.perform_now
+
+        expect(Rails.logger).to have_received(:info).with(/Found 1 unload logs above threshold/)
+      end
+    end
+
+    context 'when an unload was split across files that are each below the threshold' do
+      before do
+        3.times do |i|
+          FactoryBot.create(
+            :stl_unload_log, line_count: 50, query: 1, path: "s3://bucket/folder/file_#{i}"
+          )
+        end
+      end
+
+      it 'adds up the files' do
+        described_class.perform_now
+
+        expect(Rails.logger).to have_received(:info).with(
+          /Found 1 unload logs above threshold.*"s3_path":"[^"]*file_0".*"line_count":150/,
+        )
+      end
+    end
+
+    context 'when a large unload ended more than five minutes ago' do
+      before do
+        FactoryBot.create(
+          :stl_unload_log,
+          line_count: 150, query: 1, start_time: 1.hour.ago, end_time: 10.minutes.ago,
+        )
+      end
+
+      it 'is not reported again' do
+        described_class.perform_now
+
+        expect(Rails.logger).to have_received(:info).with(/No unload logs found above threshold/)
+      end
+    end
+
     context 'when no unload logs are found above threshold' do
       let(:expected_log) do
         {

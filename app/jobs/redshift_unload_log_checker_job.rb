@@ -12,11 +12,17 @@ class RedshiftUnloadLogCheckerJob < ApplicationJob
       line_count_threshold: Identity::Hostdata.config.unload_line_count_threshold,
       five_minutes_ago: 5.minutes.ago.utc.strftime('%Y-%m-%d %H:%M'),
     }
+    # Redshift writes one row for each file, and an UNLOAD usually writes many files, so add up the
+    # rows of each query. Use the time it ended, because a large UNLOAD can run longer than the time
+    # between two runs of this job.
     query = format(<<~SQL, build_params)
-      SELECT userid, start_time, end_time, line_count, path as s3_path, query as query_id
+      SELECT userid, MIN(start_time) AS start_time, MAX(end_time) AS end_time,
+             SUM(line_count) AS line_count, MIN(path) AS s3_path, query AS query_id
       FROM stl_unload_log
-      WHERE line_count > %{line_count_threshold}
-        AND start_time > '%{five_minutes_ago}'
+      GROUP BY userid, query
+      HAVING SUM(line_count) > %{line_count_threshold}
+        AND MAX(end_time) > '%{five_minutes_ago}'
+      ORDER BY query
     SQL
 
     result = DataWarehouseApplicationRecord.connection.exec_query(query).to_a
@@ -28,7 +34,7 @@ class RedshiftUnloadLogCheckerJob < ApplicationJob
           endtime: row['end_time'].strftime('%Y-%m-%d %H:%M'),
           s3_path: row['s3_path'],
           query_id: row['query_id'],
-          line_count: row['line_count'],
+          line_count: row['line_count'].to_i,
         }
       end
       log_info(
