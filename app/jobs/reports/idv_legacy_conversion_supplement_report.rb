@@ -36,7 +36,8 @@ module Reports
               ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY upgraded_at) AS upgrade_number
           FROM idp.sp_upgraded_biometric_profiles
         ) upgrade ON upgrade.issuer = idp.integrations.issuer AND upgrade.upgrade_number = 1
-        WHERE upgrade.upgraded_at BETWEEN idp.iaa_orders.start_date AND idp.iaa_orders.end_date
+        WHERE upgrade.upgraded_at >= idp.iaa_orders.start_date
+          AND upgrade.upgraded_at < idp.iaa_orders.end_date + INTERVAL '1 day'
         GROUP BY
             idp.iaa_orders.id,
             idp.iaa_orders.start_date,

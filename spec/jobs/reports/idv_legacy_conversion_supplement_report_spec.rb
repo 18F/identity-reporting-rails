@@ -82,6 +82,14 @@ RSpec.describe Reports::IdvLegacyConversionSupplementReport do
           )
         end
 
+        context 'when the upgrade is during the last day of the iaa' do
+          let(:inside_iaa1) { iaa1_range.end + 12.hours }
+
+          it 'counts it' do
+            expect(csv.map { |r| r['year_month'] }).to eq(['202104'])
+          end
+        end
+
         context 'when the person had already upgraded earlier' do
           let(:inside_iaa1) { iaa1_range.begin + 2.months }
 
