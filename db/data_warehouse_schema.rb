@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_06_10_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_10_08_120000) do
   create_schema "fraudops"
   create_schema "idp"
   create_schema "logs"
@@ -96,6 +96,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_10_120000) do
     t.integer "id"
     t.string "title"
     t.datetime "updated_at", null: false
+  end
+
+  create_table "fraudops.frd_email_addresses_zetl", id: :bigint, default: nil, force: :cascade do |t|
+    t.datetime "dw_created_at", precision: nil, default: -> { "now()" }
+    t.datetime "dw_updated_at", precision: nil, default: -> { "now()" }
+    t.string "email", limit: 2048
+    t.string "encrypted_email", limit: 2048
+    t.bigint "user_id"
   end
 
   create_table "fraudops.frd_encrypted_events", primary_key: "event_key", id: { type: :string, limit: 256 }, force: :cascade do |t|
