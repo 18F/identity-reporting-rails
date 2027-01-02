@@ -11,7 +11,7 @@ module Reports
       # connections mid-test, so we just skip for now :[
       return yield if rails_env.test?
 
-      DataWarehouseApplicationRecord.connected_to(role: :reading, shard: :read_replica) do
+      DataWarehouseApplicationRecord.connected_to(role: :reading) do
         DataWarehouseApplicationRecord.transaction do
           quoted_timeout = DataWarehouseApplicationRecord.connection.
             quote(IdentityConfig.store.report_timeout)
