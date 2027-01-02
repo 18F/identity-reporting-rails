@@ -196,10 +196,11 @@ module Reporting
             AND #{extract_json_path('message', 'properties.event_properties.ial')} IS NOT NULL
         ), 
         doc_auth_success AS (
-          SELECT DISTINCT
-            user_id, 
+          SELECT
+            user_id,
             #{extract_json_path('message', 'properties.event_properties.proofing_results.biographical_info.birth_year', type: 'INTEGER')} as birth_year,
-            UPPER(#{extract_json_path('message', 'properties.event_properties.proofing_results.biographical_info.state_id_jurisdiction')}::TEXT) as state
+            UPPER(#{extract_json_path('message', 'properties.event_properties.proofing_results.biographical_info.state_id_jurisdiction')}::TEXT) as state,
+            ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY cloudwatch_timestamp DESC) as recency
           FROM base_events
           WHERE name = $5
             AND #{extract_json_path('message', 'properties.event_properties.success', type: 'BOOLEAN')} = TRUE
@@ -211,6 +212,7 @@ module Reporting
           d.state
         FROM doc_auth_success d
         INNER JOIN sp_redirects s ON d.user_id = s.user_id
+        WHERE d.recency = 1 -- count each person once, with their latest verification
         ORDER BY d.user_id;
       SQL
     end

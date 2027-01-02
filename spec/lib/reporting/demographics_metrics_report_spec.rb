@@ -282,6 +282,51 @@ RSpec.describe Reporting::DemographicsMetricsReport do
     end
   end
 
+  # This runs the SQL against the test data warehouse
+  describe 'a person who verified more than once' do
+    before do
+      allow(DataWarehouseApplicationRecord).to receive(:connection).and_call_original
+
+      create_event(
+        'SP redirect initiated', time_range.begin + 1.day,
+        sp_request: { facial_match: true }, event_properties: { ial: 2 }
+      )
+      create_verification(time_range.begin + 1.day, birth_year: 1990, state: 'MD')
+      create_verification(time_range.begin + 3.days, birth_year: 1990, state: 'VA')
+      create_verification(time_range.begin + 2.days, birth_year: 1990, state: nil)
+    end
+
+    def create_verification(timestamp, birth_year:, state:)
+      biographical_info = { birth_year: birth_year, state_id_jurisdiction: state }
+      create_event(
+        'IdV: doc auth verify proofing results', timestamp,
+        event_properties: {
+          success: true,
+          proofing_results: { biographical_info: biographical_info },
+        }
+      )
+    end
+
+    def create_event(name, timestamp, properties)
+      FactoryBot.create(
+        :event,
+        id: SecureRandom.uuid,
+        user_id: 'user1',
+        name: name,
+        service_provider: issuer_string,
+        cloudwatch_timestamp: timestamp,
+        message: { properties: properties }.to_json,
+        new_event: true,
+      )
+    end
+
+    it 'counts them once, with their latest verification' do
+      user_counts = report.age_metrics_table.drop(1).map(&:last)
+      expect(user_counts).to eq(['1'])
+      expect(report.state_metrics_table).to eq([['State', 'User Count'], ['VA', '1']])
+    end
+  end
+
   describe 'SQL query generation' do
     it 'generates correct query parameters' do
       params = report.send(:query_parameters)
