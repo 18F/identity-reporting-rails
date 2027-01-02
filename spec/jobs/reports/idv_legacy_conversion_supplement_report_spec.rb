@@ -17,6 +17,17 @@ RSpec.describe Reports::IdvLegacyConversionSupplementReport do
     end
   end
 
+  describe '.transaction_with_timeout' do
+    it 'runs the block against the data warehouse outside the test environment' do
+      env = ActiveSupport::StringInquirer.new('production')
+      result = described_class.transaction_with_timeout(env) do
+        DataWarehouseApplicationRecord.connection.select_value('SELECT 1')
+      end
+
+      expect(result).to eq(1)
+    end
+  end
+
   describe '#build_csv' do
     it 'is empty with no data' do
       csv = CSV.parse(report.build_csv, headers: true)
@@ -69,6 +80,21 @@ RSpec.describe Reports::IdvLegacyConversionSupplementReport do
             :sp_upgraded_facial_match_profile,
             issuer: iaa1_sp.issuer, user_id: user1.id, upgraded_at: inside_iaa1,
           )
+        end
+
+        context 'when the person had already upgraded earlier' do
+          let(:inside_iaa1) { iaa1_range.begin + 2.months }
+
+          before do
+            create(
+              :sp_upgraded_facial_match_profile,
+              issuer: iaa1_sp.issuer, user_id: user1.id, upgraded_at: iaa1_range.begin + 1.day,
+            )
+          end
+
+          it 'counts only their first upgrade' do
+            expect(csv.map { |r| r['year_month'] }).to eq(['202004'])
+          end
         end
 
         it 'finds the iaa related to the upgraded profile' do
