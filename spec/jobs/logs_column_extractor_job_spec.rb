@@ -231,13 +231,15 @@ RSpec.describe LogsColumnExtractorJob, type: :job do
           FactoryBot.create(
             :unextracted_event,
             cloudwatch_timestamp: '2024-05-29T20:34:17.933Z',
-            message: {},
+            message: { id: uuid, time: 'not a time' },
           )
         end
       end
       it 'confirm the column extraction is unsuccessful' do
         allow(Rails.logger).to receive(:info).and_call_original
-        expect(Rails.logger).to receive(:info).with(include('PG::NotNullViolation')) do |message|
+        expect(Rails.logger).to receive(:info).with(
+          include('PG::InvalidDatetimeFormat'),
+        ) do |message|
           expect(JSON.parse(message)).to include(
             'job' => 'LogsColumnExtractorJob',
             'job_id' => logs_job.job_id,
@@ -245,6 +247,34 @@ RSpec.describe LogsColumnExtractorJob, type: :job do
           )
         end
         logs_job.perform('events')
+      end
+    end
+
+    context 'when a record has no id' do
+      before do
+        FactoryBot.create(
+          :unextracted_event,
+          cloudwatch_timestamp: '2024-05-29T20:34:17.933Z',
+          message: { id: uuids.first, name: 'Test event' },
+        )
+        FactoryBot.create(
+          :unextracted_event,
+          cloudwatch_timestamp: '2024-05-29T20:34:17.933Z',
+          message: { name: 'No id' },
+        )
+      end
+
+      it 'extracts the other records and leaves that one in the source table' do
+        allow(Rails.logger).to receive(:warn)
+
+        logs_job.perform('events')
+
+        connection = DataWarehouseApplicationRecord.connection
+        expect(connection.select_values('SELECT id FROM logs.events')).to eq([uuids.first])
+        expect(
+          connection.select_values("SELECT message->>'name' FROM logs.unextracted_events"),
+        ).to eq(['No id'])
+        expect(Rails.logger).to have_received(:warn).with(include('"skipped_count":1'))
       end
     end
 

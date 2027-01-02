@@ -128,6 +128,7 @@ class LogsColumnExtractorJob < ApplicationJob
         )
         return
       end
+      log_records_without_merge_key
     else
       Rails.logger.info(
         {
@@ -189,12 +190,14 @@ class LogsColumnExtractorJob < ApplicationJob
     SQL
   end
 
+  # The target's key column is NOT NULL, so a record without one would fail the
+  # insert and hold up every other record. Those records stay in the source table.
   def create_temp_source_table_without_dups_query
     format(<<~SQL, build_params)
       CREATE TEMP TABLE %{source_table_name_temp} AS
       #{select_message_fields}
       FROM %{source_table_name_with_dups_temp}
-      WHERE row_num = 1;
+      WHERE row_num = 1 AND #{merge_key_expression} IS NOT NULL;
     SQL
   end
 
@@ -264,6 +267,36 @@ class LogsColumnExtractorJob < ApplicationJob
       SELECT COUNT(*) AS c
       FROM %{schema_name}.%{source_table_name}
     SQL
+  end
+
+  def records_without_merge_key_count_query
+    format(<<~SQL, build_params)
+      SELECT COUNT(*) AS c
+      FROM %{schema_name}.%{source_table_name}
+      WHERE #{merge_key_expression} IS NULL
+    SQL
+  end
+
+  def merge_key_expression
+    "#{extract_json_key(column: 'message', key: @merge_key, type: 'VARCHAR')}::VARCHAR"
+  end
+
+  def log_records_without_merge_key
+    count = DataWarehouseApplicationRecord.
+      connection.exec_query(records_without_merge_key_count_query).first['c']
+    return if count.zero?
+
+    Rails.logger.warn(
+      {
+        job: self.class.name,
+        job_id: job_id,
+        success: false,
+        message: "Skipped records without #{@merge_key}; left in source table",
+        skipped_count: count,
+        schema_name: @schema_name,
+        source_table_name: @source_table_name,
+      }.to_json,
+    )
   end
 
   def select_message_fields
