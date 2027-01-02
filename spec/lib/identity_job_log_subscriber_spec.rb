@@ -140,4 +140,21 @@ RSpec.describe IdentityJobLogSubscriber, type: :job do
       subscriber.enqueue_at(event)
     end
   end
+
+  describe '.log_thread_error' do
+    it 'logs an error that GoodJob reports from one of its threads' do
+      logger = instance_double(ActiveSupport::Logger)
+      allow(described_class).to receive(:worker_logger).and_return(logger)
+
+      expect(logger).to receive(:warn) do |line|
+        expect(JSON.parse(line)).to include(
+          'name' => 'good_job.thread_error',
+          'exception_class_warn' => 'RuntimeError',
+          'exception_message_warn' => 'poller failed',
+        )
+      end
+
+      GoodJob.on_thread_error.call(RuntimeError.new('poller failed'))
+    end
+  end
 end

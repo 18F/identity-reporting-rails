@@ -67,7 +67,6 @@ class IdentityJobLogSubscriber < ActiveSupport::LogSubscriber
       enqueued_at: job.enqueued_at,
     )
     if ex
-      # NewRelic?
       error_or_warn(
         event: event,
         include_exception_message: true,
@@ -121,6 +120,22 @@ class IdentityJobLogSubscriber < ActiveSupport::LogSubscriber
 
   def self.worker_logger
     Rails.application.config.active_job.logger
+  end
+
+  # GoodJob calls this for errors in its own threads (poller, cron, scheduler) and
+  # again for job errors that #perform has already logged. The "_warn" keys keep job
+  # errors from alerting twice.
+  def self.log_thread_error(exception)
+    worker_logger.warn(
+      {
+        timestamp: Time.zone.now,
+        name: 'good_job.thread_error',
+        exception_class_warn: exception.class.name,
+        exception_message_warn: exception.message,
+        exception_backtrace_warn: Array(exception.backtrace).join("\n"),
+        log_filename: 'workers.log',
+      }.to_json,
+    )
   end
 
   private
