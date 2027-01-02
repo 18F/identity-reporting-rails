@@ -1,4 +1,4 @@
-if ActiveRecord.version > Gem::Version.new('8.1.3')
+if ActiveRecord.version > Gem::Version.new('8.1.4.1')
   warn 'Unexpected ActiveRecord version, double check that the constructor ' \
        'monkeypatch is still needed'
 end

@@ -4,7 +4,7 @@ git_source(:github) { |repo_name| "https://github.com/#{repo_name}.git" }
 ruby "~> #{File.read(File.join(__dir__, '.ruby-version')).strip}"
 gem 'activerecord-redshift-adapter'
 gem 'aws-sdk-quicksight'
-gem 'rails', '~> 8.1.3'
+gem 'rails', '~> 8.1.4', '>= 8.1.4.1'
 gem 'bootsnap', '~> 1.0', require: false
 gem 'csv'
 gem 'faker'
@@ -34,7 +34,7 @@ group :development, :test do
   gem 'bullet'
   gem 'knapsack'
   gem 'listen'
-  gem 'nokogiri', '~> 1.18.0'
+  gem 'nokogiri', '~> 1.19'
   gem 'pg_query', '~> 6.1.0', require: false
   gem 'pry-byebug'
   gem 'pry-doc', '>= 1.5.0'
