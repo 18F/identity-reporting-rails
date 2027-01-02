@@ -2,7 +2,7 @@
 
 ## Installing on your local machine
 
-This installation method is meant for those who are familiar with setting up local development environments on their machines. If you encounter errors, see the [Troubleshooting](#troubleshooting) section at the bottom of this README.
+This installation method is meant for those who are familiar with setting up local development environments on their machines. If you encounter errors, see [Troubleshooting Local Development](troubleshooting.md).
 
 We recommend using [Homebrew](https://brew.sh/), [rbenv](https://github.com/rbenv/rbenv) or other version management tooling to install the below dependencies; while we don't anticipate changing these frequently, this will ensure that you will be able to easily switch to different versions as needed.
 
@@ -14,7 +14,8 @@ If using macOS:
 
 1. Install [rbenv](https://github.com/rbenv/rbenv) (lets you install and switch between different versions of Ruby)
 1. Install Ruby. Choose the version [in the `.ruby-version` file](../.ruby-version)
-1. Skip to the [set up local environment section](#set-up-local-environment). Your other dependencies will be installed in that step.
+1. Run `brew bundle` to install PostgreSQL and Redis, then start them with `brew services start postgresql@16` and `brew services start redis`
+1. Continue to the [set up local environment section](#set-up-local-environment).
 
 If not using macOS:
 
@@ -25,13 +26,9 @@ If not using macOS:
     - [PostgreSQL](http://www.postgresql.org/download/)
     - [Redis 7+](http://redis.io/)
 
-2. You will need to install openssl version 1.1:
+2. Test that you have Postgres and Redis running.
 
-    - Run `brew install openssl@1.1`
-
-3. Test that you have Postgres and Redis running.
-
-4. Continue to the [set up local environment section](#set-up-local-environment).
+3. Continue to the [set up local environment section](#set-up-local-environment).
 
 ### Set up local environment
 
@@ -41,15 +38,15 @@ If not using macOS:
     $ make setup
     ```
 
-    This command copies sample configuration files, installs required gems and brew packages (if using macOS), and sets up the database. Check out our [Makefile commands](../Makefile) to learn more about what this command does.
+    This command installs the required gems and sets up the database. Check out our [Makefile commands](../Makefile) to learn more about what this command does.
 
-1. Now that you have you have everything installed, you can run the following command to start your local server:
+1. Now that you have everything installed, you can run the following command to start your local server:
 
     ```
     $ make run
     ```
 
-    You should now be able to go to open up your favorite browser, go to `localhost:3000` and see your local development environment running.
+    To check that it is running, open `localhost:3000/up` in your browser. It shows a green page.
 
 ### Running tests locally
 
@@ -63,10 +60,10 @@ If not using macOS:
   $ make test
   ```
 
-  Use the following command to run a subset of our test suite, excluding slower tests:
+  To run only some of the tests, pass the files to RSpec:
 
   ```
-  $ make fast_test
+  $ bundle exec rspec spec/services/redshift_sync_spec.rb
   ```
 
 Check out our [Makefile commands](../Makefile) and learn more about how you can customize this command to run specific tests using rspec

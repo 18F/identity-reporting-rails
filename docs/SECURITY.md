@@ -1,5 +1,9 @@
 ## Security
 
+### Reporting a vulnerability
+
+Don't open a public issue. Follow [Login.gov's security contact page](https://login.gov/.well-known/security.txt).
+
 ### Security architecture
 
 We are utilizing the industry's best security practices with guidance from NIST and the latest [Digital Authentication Guidelines](https://pages.nist.gov/800-63-3/sp800-63-3.html).
