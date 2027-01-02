@@ -93,6 +93,19 @@ RSpec.describe RedshiftUserLoginDetectionJob, type: :job do
       end
     end
 
+    context 'when the logins cannot be read' do
+      before do
+        allow(rails_job).to receive(:user_logins_detected_from_redshift).
+          and_raise(ActiveRecord::StatementInvalid, 'permission denied')
+      end
+
+      it 'logs the error and fails the job' do
+        expect(log_entry).to receive(:error).with(include('permission denied'))
+
+        expect { rails_job.perform }.to raise_error(ActiveRecord::StatementInvalid)
+      end
+    end
+
     context 'when no users defined in users_to_check have logged in recently' do
       before do
         allow(rails_job).to receive(:users_to_check).and_return(

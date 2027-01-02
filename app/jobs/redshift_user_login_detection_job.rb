@@ -16,6 +16,7 @@ class RedshiftUserLoginDetectionJob < ApplicationJob
     log_user_logins
   rescue StandardError => e
     log_error(e.message)
+    raise
   end
 
   private
