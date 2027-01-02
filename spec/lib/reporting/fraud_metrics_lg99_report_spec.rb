@@ -136,6 +136,13 @@ RSpec.describe Reporting::FraudMetricsLg99Report do
         end
       end
     end
+
+    it 'raises when the query fails instead of returning the error as a table' do
+      allow(report).to receive(:fetch_results).
+        and_raise(ActiveRecord::QueryCanceled.new('statement timeout'))
+
+      expect { report.lg99_metrics_table }.to raise_error(ActiveRecord::QueryCanceled)
+    end
   end
 
   describe '#suspended_metrics_table' do

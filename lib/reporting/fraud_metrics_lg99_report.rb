@@ -47,11 +47,6 @@ module Reporting
         ['Unique users seeing LG-99', lg99_unique_users_count.to_s, time_range.begin.to_s,
          time_range.end.to_s],
       ]
-    rescue StandardError => err
-      [
-        ['Error', 'Message'],
-        [err.class.name, err.message],
-      ]
     end
 
     def suspended_metrics_table
