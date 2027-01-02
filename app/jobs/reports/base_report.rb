@@ -24,20 +24,6 @@ module Reports
 
     private
 
-    def public_bucket_name
-      if (prefix = IdentityConfig.store.s3_report_public_bucket_prefix)
-        Identity::Hostdata.bucket_name("#{prefix}-#{Identity::Hostdata.env}")
-      end
-    end
-
-    def first_of_this_month
-      Time.zone.now.beginning_of_month
-    end
-
-    def end_of_today
-      Time.zone.now.end_of_day
-    end
-
     def transaction_with_timeout(...)
       self.class.transaction_with_timeout(...)
     end

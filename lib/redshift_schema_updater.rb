@@ -474,15 +474,6 @@ class RedshiftSchemaUpdater
     )
   end
 
-  def revoke_table_select_permissions(group, table_name)
-    if using_redshift_adapter?
-      revoke_sql = "REVOKE SELECT ON #{table_name} FROM GROUP #{group}"
-      DataWarehouseApplicationRecord.connection.execute(
-        DataWarehouseApplicationRecord.sanitize_sql(revoke_sql),
-      )
-    end
-  end
-
   def remove_column(table_name, column_name)
     DataWarehouseApplicationRecord.connection.remove_column(
       table_name, column_name, if_exists: true

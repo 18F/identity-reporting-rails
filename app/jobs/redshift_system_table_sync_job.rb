@@ -374,11 +374,6 @@ class RedshiftSystemTableSyncJob < ApplicationJob
     log_info("MERGE executed for #{@target_table_with_schema}", true)
   end
 
-  def fetch_last_sync_time
-    sync_metadata = SystemTablesSyncMetadata.find_by(table_name: @target_table)
-    sync_metadata&.last_sync_time || (Time.zone.now - 6.days)
-  end
-
   def update_sync_time
     sync_metadata = SystemTablesSyncMetadata.find_or_initialize_by(table_name: @target_table)
     sync_metadata.last_sync_time = Time.zone.now

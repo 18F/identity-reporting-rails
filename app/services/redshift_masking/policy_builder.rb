@@ -32,10 +32,6 @@ module RedshiftMasking
 
     private
 
-    def empty_permission_sets
-      Configuration::PERMISSION_TYPES.index_with { Set.new }
-    end
-
     def build_public_baseline_policies(column_id, column, permissions, db_users)
       policies = [
         build_policy_entry(
