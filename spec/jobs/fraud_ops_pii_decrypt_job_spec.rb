@@ -581,6 +581,16 @@ RSpec.describe FraudOpsPiiDecryptJob, type: :job do
         job.send(:bulk_insert_decrypted_events, events)
       end
 
+      it 'keeps repeated and non-breaking spaces in the event data' do
+        message = { address: "12  Main St\u00A0Apt 4" }
+        events = [decrypted_events.first.merge(message: message, device_id: 'a  b')]
+
+        expect(mock_connection).to receive(:execute).
+          with(a_string_including(JSON.generate(message), "'a  b'"))
+
+        job.send(:bulk_insert_decrypted_events, events)
+      end
+
       it 'uses dollar-quoted JSON_PARSE in insert statement' do
         expected_pattern = %r{INSERT\ INTO\ fraudops\.frd_events
                       \s*\(event_key,\ message,\ user_id,\ user_uuid,\ event_timestamp,

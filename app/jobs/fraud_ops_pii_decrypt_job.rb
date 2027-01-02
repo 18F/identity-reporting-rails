@@ -129,7 +129,8 @@ class FraudOpsPiiDecryptJob < ApplicationJob
 
     if using_redshift_adapter?
       values_sql = decrypted_events.map { |event| redshift_insert_values(event) }.join(', ')
-      connection.execute(<<~SQL.squish)
+      # No `squish` here, as it would also change the spaces inside the event data
+      connection.execute(<<~SQL)
         INSERT INTO fraudops.frd_events
           (#{column_list})
         VALUES #{values_sql}

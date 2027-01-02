@@ -26,13 +26,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "92ed65052865bba97d6ca6d4c83d9e532c59c10c68079958b8a0bdb4e764821b",
+      "fingerprint": "025bd727762d33798963b140924ae8075de82486fbbbdc1df30c460af76b0916",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/jobs/fraud_ops_pii_decrypt_job.rb",
-      "line": 125,
+      "line": 135,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "connection.execute(\"INSERT INTO fraudops.frd_events\\n  (#{insert_columns.join(\", \")})\\nVALUES #{decrypted_events.map do\n redshift_insert_values(event)\n end.join(\", \")}\\n\".squish)",
+      "code": "connection.execute(\"INSERT INTO fraudops.frd_events\\n  (#{insert_columns.join(\", \")})\\nVALUES #{decrypted_events.map do\n redshift_insert_values(event)\n end.join(\", \")}\\n\")",
       "render_path": null,
       "location": {
         "type": "method",
