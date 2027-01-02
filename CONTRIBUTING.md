@@ -2,12 +2,22 @@
 
 We’re so glad you’re thinking about contributing to a Technology Transformation Services (TTS) open source project! If you’re unsure about anything, just ask — or submit your pull request anyway. The worst that can happen is we’ll politely ask you to change something. We appreciate all friendly contributions.
 
-TTS is committed to building a safe, welcoming, harassment-free culture for everyone. We expect everyone on the TTS team and everyone within TTS spaces, including contributors to our projects, to follow the [TTS Code of Conduct](https://github.com/18F/code-of-conduct/blob/master/code-of-conduct.md).
+TTS is committed to building a safe, welcoming, harassment-free culture for everyone. We expect everyone on the TTS team and everyone within TTS spaces, including contributors to our projects, to follow the [TTS Code of Conduct](https://github.com/GSA-TTS/handbook/blob/main/pages/about-us/code-of-conduct.md).
 
 We encourage you to read this project’s CONTRIBUTING policy (you are here), its [LICENSE](LICENSE.md), and its [README](README.md). When you are ready to make a pull request, read our [pull request process](https://handbook.login.gov/articles/pull-request-review.html), which is a part of [the Login.gov Handbook](https://handbook.login.gov/).
 
-If you have any questions or want to read more, check out the [18F Open Source Policy GitHub repository]( https://github.com/18f/open-source-policy), or [send us an email](mailto:18f@gsa.gov).
+If you have any questions or want to read more, check out the [18F Open Source Policy GitHub repository](https://github.com/18f/open-source-policy), or [open an issue](https://github.com/GSA-TTS/identity-reporting-rails/issues).
 
+To report a security vulnerability, don't open a public issue. Follow [Login.gov's security contact page](https://login.gov/.well-known/security.txt).
+
+## Where to make changes
+
+Development happens in Login.gov's GitLab, and the GitHub repository is a public copy of it. If you have GitLab access, [open a merge request there](https://gitlab.login.gov/lg/identity-reporting-rails/-/merge_requests/new). Changes proposed on GitHub have to be brought into GitLab by a team member before they can be merged.
+
+## Before you open a merge request
+
+1. Set up the app with the [local development guide](docs/local-development.md).
+2. Run `make check`, which runs the linters and then the tests.
 
 ## Pull request guidelines
 
@@ -86,7 +96,7 @@ fix/1517-redshift-sync-secret-fetch
 - **Description:** fill out the default MR template
   (`.gitlab/merge_request_templates/Default.md`) — link the issue in the
   **Ticket** section, explain the change in **Summary**, and record how it was
-  checked in **Verification**. Because commit headers carry no body, the MR
+  checked in **Unit Testing Plan and Verification**. Because commit headers carry no body, the MR
   description is where the "why" and context live. Remove any template section
   or checklist item that does not apply — don't leave placeholders or mark them
   N/A.
@@ -97,19 +107,13 @@ Please follow our [Code Review][review] guidelines.
 [Glen Sanford's thoughts on code reviews][thoughts] are also well worth
 reading.
 
-[review]: https://engineering.18f.gov/code-review/
+[review]: https://guides.18f.org/engineering/our-approach/code-review/
 [thoughts]: http://glen.nu/ramblings/oncodereview.php
 
 - Keep pull requests as small as possible, and focused on a single topic
-- Once a pull request is good to go, the person who opened it squashes related
-commits together, merges it, then deletes the branch.
 
 Everyone is encouraged to participate in code review. To solicit feedback from specific people,
-consider adding individuals or groups as requested reviewers on your pull request. Most internal
-product teams have a team handle which can be used to notify everyone on that team, or you can
-request reviews from one of the available interest group teams:
-
-To request to join any of these teams, you can contact any existing member and ask to be added.
+consider adding individuals or groups as requested reviewers.
 
 ## Public domain
 
@@ -122,7 +126,3 @@ dedication. By submitting a pull request, you are agreeing to comply
 with this waiver of copyright interest.
 
 [CC0]: https://creativecommons.org/publicdomain/zero/1.0/
-[FormResponse]: https://github.com/18F/identity-idp/blob/master/app/services/form_response.rb
-[EmailConfirmationTokenValidator]: https://github.com/18F/identity-idp/blob/master/app/services/email_confirmation_token_validator.rb
-[PasswordForm]: https://github.com/18F/identity-idp/blob/master/app/forms/password_form.rb
-[cache poisoning attacks]: https://github.com/rails/rails/issues/29893
